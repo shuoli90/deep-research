@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# Transient research session state
+.pending-research-prompt.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editor
+.idea/
+.vscode/
