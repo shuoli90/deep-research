@@ -1,0 +1,164 @@
+[
+  {
+    "query": "site:engineering.fb.com agent red teaming tool use guardrail",
+    "domain": "engineering.fb.com",
+    "company": "Meta",
+    "tier": "I2"
+  },
+  {
+    "query": "site:ai.meta.com agent red teaming tool use guardrail",
+    "domain": "ai.meta.com",
+    "company": "Meta AI",
+    "tier": "I2"
+  },
+  {
+    "query": "site:research.google agent red teaming tool use guardrail",
+    "domain": "research.google",
+    "company": "Google Research",
+    "tier": "I2"
+  },
+  {
+    "query": "site:blog.research.google agent red teaming tool use guardrail",
+    "domain": "blog.research.google",
+    "company": "Google Research",
+    "tier": "I2"
+  },
+  {
+    "query": "site:cloud.google.com agent red teaming tool use guardrail",
+    "domain": "cloud.google.com",
+    "company": "Google Cloud",
+    "tier": "I2"
+  },
+  {
+    "query": "site:anthropic.com agent red teaming tool use guardrail",
+    "domain": "anthropic.com",
+    "company": "Anthropic",
+    "tier": "I2"
+  },
+  {
+    "query": "site:openai.com agent red teaming tool use guardrail",
+    "domain": "openai.com",
+    "company": "OpenAI",
+    "tier": "I2"
+  },
+  {
+    "query": "site:deepmind.google agent red teaming tool use guardrail",
+    "domain": "deepmind.google",
+    "company": "DeepMind",
+    "tier": "I2"
+  },
+  {
+    "query": "site:netflixtechblog.com agent red teaming tool use guardrail",
+    "domain": "netflixtechblog.com",
+    "company": "Netflix",
+    "tier": "I2"
+  },
+  {
+    "query": "site:eng.uber.com agent red teaming tool use guardrail",
+    "domain": "eng.uber.com",
+    "company": "Uber",
+    "tier": "I2"
+  },
+  {
+    "query": "site:medium.com/airbnb-engineering agent red teaming tool use guardrail",
+    "domain": "medium.com/airbnb-engineering",
+    "company": "Airbnb",
+    "tier": "I2"
+  },
+  {
+    "query": "site:stripe.com/blog/engineering agent red teaming tool use guardrail",
+    "domain": "stripe.com/blog/engineering",
+    "company": "Stripe",
+    "tier": "I2"
+  },
+  {
+    "query": "site:huggingface.co/blog agent red teaming tool use guardrail",
+    "domain": "huggingface.co/blog",
+    "company": "Hugging Face",
+    "tier": "I2"
+  },
+  {
+    "query": "site:developer.nvidia.com/blog agent red teaming tool use guardrail",
+    "domain": "developer.nvidia.com/blog",
+    "company": "NVIDIA",
+    "tier": "I2"
+  },
+  {
+    "query": "site:blog.cloudflare.com agent red teaming tool use guardrail",
+    "domain": "blog.cloudflare.com",
+    "company": "Cloudflare",
+    "tier": "I2"
+  },
+  {
+    "query": "site:discord.com/blog/engineering agent red teaming tool use guardrail",
+    "domain": "discord.com/blog/engineering",
+    "company": "Discord",
+    "tier": "I2"
+  },
+  {
+    "query": "site:slack.engineering agent red teaming tool use guardrail",
+    "domain": "slack.engineering",
+    "company": "Slack",
+    "tier": "I2"
+  },
+  {
+    "query": "site:medium.com/pinterest-engineering agent red teaming tool use guardrail",
+    "domain": "medium.com/pinterest-engineering",
+    "company": "Pinterest",
+    "tier": "I2"
+  },
+  {
+    "query": "site:engineering.linkedin.com agent red teaming tool use guardrail",
+    "domain": "engineering.linkedin.com",
+    "company": "LinkedIn",
+    "tier": "I2"
+  },
+  {
+    "query": "site:github.blog agent red teaming tool use guardrail",
+    "domain": "github.blog",
+    "company": "GitHub",
+    "tier": "I2"
+  },
+  {
+    "query": "site:shopify.engineering agent red teaming tool use guardrail",
+    "domain": "shopify.engineering",
+    "company": "Shopify",
+    "tier": "I2"
+  },
+  {
+    "query": "site:databricks.com agent red teaming tool use guardrail",
+    "domain": "databricks.com",
+    "company": "Databricks",
+    "tier": "I2"
+  },
+  {
+    "query": "site:eng.lyft.com agent red teaming tool use guardrail",
+    "domain": "eng.lyft.com",
+    "company": "Lyft",
+    "tier": "I2"
+  },
+  {
+    "query": "site:dropbox.tech agent red teaming tool use guardrail",
+    "domain": "dropbox.tech",
+    "company": "Dropbox",
+    "tier": "I2"
+  },
+  {
+    "query": "site:spotify.engineering agent red teaming tool use guardrail",
+    "domain": "spotify.engineering",
+    "company": "Spotify",
+    "tier": "I2"
+  },
+  {
+    "query": "site:aws.amazon.com/blogs/architecture agent red teaming tool use guardrail",
+    "domain": "aws.amazon.com/blogs/architecture",
+    "company": "AWS",
+    "tier": "I2"
+  },
+  {
+    "query": "site:azure.microsoft.com/en-us/blog agent red teaming tool use guardrail",
+    "domain": "azure.microsoft.com/en-us/blog",
+    "company": "Microsoft Azure",
+    "tier": "I2"
+  }
+]
