@@ -1,436 +1,326 @@
-# Critique Log — agent-sandboxing
-
-## Iteration 1 — Pre-flight coverage rubric
-
-This rubric is the gold-standard checklist later critique rounds will score the draft against. It is intentionally specific: vague "a paper on IFC" or "some vendor blog" does not satisfy a checklist item.
-
-### 1. Required-evidence checklist (per specific question)
-
-**Q1 — Sandboxing primitives actually deployed by major vendors**
-A credible answer MUST cite primary, dated sources from each of these (3–6 minimum):
-- Anthropic Claude Code sandboxing / "computer use" safety docs and engineering blog posts (filesystem + bash tool restrictions, network rules, container model).
-- OpenAI Codex / o1-and-after code interpreter + Responses API / Agents SDK execution environment docs; OpenAI "Operator" / computer-use system card.
-- Google / DeepMind: Project IDX / Gemini Code Assist execution sandbox, Vertex AI code-execution tool docs, and any DeepMind safety publications on agent execution isolation.
-- Microsoft: GitHub Copilot Workspace / Copilot Coding Agent sandbox, Azure Container Apps "dynamic sessions" for AI code interpreter, Microsoft Research / MSRC writeups on agent isolation.
-- Replit Agent / Replit "Nix + Firecracker" execution model; E2B (Firecracker microVMs for AI); Modal; Daytona; Cursor's agent execution model; Devin (Cognition) sandbox; OpenHands (All Hands AI) runtime; Aider's local-shell model.
-- Underlying primitives that any survey must name and compare: gVisor, Firecracker, Kata Containers, runc/Docker default, nsjail/bubblewrap, seccomp-bpf, Linux Landlock, eBPF/Tetragon/Cilium, WASM/WASI + WasmEdge/Wasmtime, Deno permissions, Pyodide, browser sandboxes (Chromium site isolation) for browser-agent use.
-
-**Q2 — Documented failure modes of pure sandboxing against T1–T4**
-Must include named incidents, named CVEs, or named red-team reports — not generic "prompt injection is bad" prose:
-- Simon Willison's running catalogue of prompt-injection exfiltration via markdown image / link / tool-output channels (multiple 2023–2025 posts), and the "lethal trifecta" framing (private data + untrusted content + exfil channel).
-- Documented exfiltration vectors against Microsoft Copilot / 365 (EchoLeak / ASCII smuggling / Copilot Studio writeups by Embrace The Red, Zenity, Aim Security), GitHub Copilot Chat indirect-injection PoCs, Slack AI exfil (PromptArmor 2024), ChatGPT plugin/connector exfil PoCs.
-- gVisor / Firecracker / runc CVE history relevant to AI sandboxes (e.g. runc CVE-2024-21626 "Leaky Vessels," prior Firecracker advisories) — concrete evidence that "VM-class" isolation is not free.
-- Anthropic / OpenAI / DeepMind public post-mortems or system cards admitting residual risks (e.g. Anthropic Claude Code "we still warn users about prompt-injection from tool output," OpenAI computer-use system card limitations section, DeepMind Frontier Safety Framework relevant agentic-misuse evals).
-- MCP-specific failure modes: rogue MCP server / tool-description injection ("tool poisoning") writeups by Invariant Labs, Anthropic MCP security guidance, npm-supply-chain attacks on MCP servers.
-- Irreversible-action / "approved tool used badly" cases: agents `rm -rf`ing repos, force-pushing, leaking secrets via legitimate egress (curl, git push, posting to issues).
-
-**Q3 — Advanced mechanisms beyond raw sandboxing**
-Must cover, by name:
-- CaMeL — Debenedetti et al. (Google DeepMind, 2025), "Defeating Prompt Injections by Design" (planner/executor split with capability tokens).
-- Dual-LLM pattern (Simon Willison, 2023) and its descendants; "Spotlighting" (Hines et al., Microsoft, 2024).
-- Information-flow / taint tracking for tool calls: f-secure-LLM, taint-tracking proposals from MSR, Invariant Labs' Guardrails / Trace, NVIDIA NeMo Guardrails, LLM Guard, Lakera Guard, ProtectAI Rebuff.
-- Policy languages applied to agents: Cedar (AWS) for agent permissioning, Open Policy Agent (OPA) / Rego, AWS Verified Permissions, Google Zanzibar-style relationship ABAC for tools, Permit.io / Oso for agent authz.
-- Runtime monitors / "AI firewalls": Prompt Security, Robust Intelligence (Cisco) AI Defense, Palo Alto AI Runtime Security, Lasso Security, Protect AI Layer, Microsoft Prompt Shields / Azure AI Content Safety.
-- Capability systems and fine-grained permission UX: Anthropic Claude Code permission prompts and `--dangerously-skip-permissions` semantics, Cursor agent approval modes, OpenHands trajectory approvals, ChatGPT "Operator" handoff confirmations.
-- Control evaluations & monitoring (T4): Redwood Research "AI Control" line (Greenblatt et al., 2023–2025), Anthropic Alignment Science "sabotage evaluations" and "alignment audits," UK AISI agent evals, METR autonomy/uplift evals.
-- Learned guard models: Llama Guard 1/2/3 (Meta), ShieldGemma (Google), Granite Guardian (IBM), OpenAI moderation/safety classifiers, Anthropic's classifier-based "Constitutional Classifiers."
-- Architectural patterns: planner-executor with typed tool schemas, "tool sandboxing" via per-call ephemeral creds (AWS STS / GCP short-lived tokens), per-session OAuth scopes.
-
-**Q4 — Where formal methods plausibly enter**
-Must distinguish [Research] vs. [Deployed], and cite by name:
-- Verified policy DSLs: Cedar's Lean/Dafny mechanization (Cutler et al., AWS, 2024) and "Cedar: A New Language for Authorization" — a rare deployed+verified example to anchor the section.
-- IFC / type systems for tool calls: FlowCert, Jeeves, Jif legacy + recent revivals; Saghafian / Yang et al. type-based prompt-injection defenses; SecGPT, IsolateGPT (Wu et al., NDSS 2024); "Prompt Injection as Implicit Information Flow" line of work.
-- Model-checking / state machines for agent protocols: any TLA+ / P / Alloy spec of MCP, function-calling, or planner-executor; Amazon's use of P / TLA+ on adjacent systems as a precedent.
-- Proof-carrying / certified tool calls: proof-carrying code lineage (Necula), recent "proof-carrying answers" or signed-attestation proposals; SLSA / Sigstore as deployed analogues.
-- Verified MCP servers / verified sandbox monitors: any work on verifying seccomp filters (e.g. Jitterbug / Specsanitizer), verified eBPF (PREVAIL), verified hypervisors (CertiKOS, seL4) as anchors — note industrial traction is currently low.
-- Mechanized security properties for agent protocols: noninterference for tool-using agents, robust delegation (ARC, Christiano et al.), capabilities + IFC composed.
-
-**Q5 — Highest-leverage 3–6 month projects for one DeepMind scientist**
-Must produce ≥3 candidate bets, each with: gap closed, threat models addressed (T1–T4 mapping), MVP artifact, and tractability argument. Acceptable shapes:
-- A verified mini-policy-DSL for MCP tool permissions (Cedar-style) with a noninterference theorem and a working enforcement shim.
-- An IFC type system over MCP tool schemas with a soundness proof and a wrapper that rejects unsafe planner outputs.
-- A TLA+/P spec of the planner-executor (CaMeL-style) protocol with checked invariants against known prompt-injection patterns, plus a runtime checker.
-- A control-eval benchmark wedded to a formally specified monitor (combining Redwood-style red-teaming with a verified guard).
-- A verified seccomp/Landlock profile generator for code-agent sandboxes with a soundness statement against a syscall threat model.
-
-### 2. Anti-patterns to flag in later iterations
-
-The critic will downgrade the draft if any of these appear:
-1. Citing jailbreak/prompt-injection taxonomies (e.g. pure red-team papers, "100 jailbreaks" collections) as if they were defenses; defenses must be tied to a deployable or prototyped mechanism.
-2. Conflating [Research] prototypes with [Deployed] systems — e.g. presenting CaMeL or IsolateGPT as "what Anthropic ships." Every claim must carry the correct tag.
-3. Missing the comparison table that scores techniques across T1–T4 plus the five priority dimensions; or a table that has rows but no scores per threat.
-4. Recommending research bets that obviously need >6 months, a large eng team, or proprietary infra access (e.g. "build a verified hypervisor for agents").
-5. Treating prompt-injection mitigation as solved or near-solved. Industrial consensus (Willison, Anthropic, MS) is that it is not; the draft must reflect that.
-6. Skipping performance / ergonomics overhead numbers (latency, false-block rate, dev friction). At least one quantitative datapoint per major technique class.
-7. <30% industrial citations, or <5 applied-practice patterns in §1, or any §1 pattern not tied to an I1/I2 source — `/synthesize-readme` will refuse to finalize.
-8. Over-indexing on one vendor (e.g. only Anthropic, only OpenAI). The Q1 checklist requires ≥4 distinct vendor stacks compared.
-9. Naming "formal methods" without naming a specific property (noninterference, safety, liveness, refinement) and a specific tool/logic (Lean, Coq, Dafny, TLA+, P, Alloy, Z3, CBMC).
-10. Burying MCP-specific risks; MCP is the dominant tool-protocol surface in 2025 and must get explicit treatment.
-
-### 3. Scooping / novelty watchlist
-
-Likely-overlapping efforts and venues to check the chosen research bet against before committing:
-- Simon Willison's blog (simonwillison.net) and Pivotal/Newsletter posts — he is the de-facto curator of prompt-injection defenses and dual-LLM patterns; expect rapid commentary on any new mitigation.
-- Anthropic Alignment Science team (sabotage evals, alignment audits, classifier-based defenses) and Anthropic's MCP security work.
-- Redwood Research "AI Control" agenda (Greenblatt, Shlegeris, et al.) — the canonical T4 research program.
-- Google DeepMind safety teams (CaMeL authors; Frontier Safety Framework team) and Google AgentSpace / Vertex agent security — direct internal competitors for any DeepMind-flavored bet.
-- OpenAI safety/preparedness team (Operator/computer-use system cards, prompt-injection mitigations); Microsoft AI Red Team & Azure AI safety (Prompt Shields, Spotlighting).
-- UK AI Safety Institute and US AISI agent-evals working groups; METR.
-- Academic venues racing on this: IEEE S&P, USENIX Security, NDSS, CCS (systems side); NeurIPS/ICML SafeAI / SoLaR / RegML workshops; PLDI/POPL for the IFC-type-system angle; CAV for the verified-policy angle.
-- Industrial labs to monitor specifically: Invariant Labs, Embrace The Red, Zenity Labs, Aim Security, PromptArmor, Lakera, Robust Intelligence — they tend to publish exploit-then-defense pairs that scoop academic followups.
-
-### 4. Severity scale & STOP_LOOP rule
-
-**Critical** = factually wrong claim, a required-evidence checklist item entirely missing, or a research-bet recommendation that violates the 3–6 month / single-scientist constraint. **High** = significant gap in §1 (applied practices) or in any of the 5 specific questions — e.g. a vendor stack missing from Q1, fewer than 3 candidate bets in Q5, missing T1–T4 mapping in the comparison table, or an untagged claim that mixes [Research] and [Deployed]. **Medium** = source-quality issues (industrial citation share <30–40%, weak/secondary sources where primary exists, missing dates), or missing quantitative overhead numbers. **Low** = wording, formatting, citation polish. **STOP_LOOP** is set in `research_status.md` after 2 consecutive iterations with zero Critical and zero High findings; effort=high also caps the loop at 8 iterations regardless.
-
-### 5. Pre-flight verdict
-
-Scope is well-formed and ready to proceed. Two minor ambiguities to flag but NOT block on:
-- (a) Q5 asks for "highest-leverage" bets but does not cap the number — the rubric assumes ≥3 candidate bets with the gap/threat/MVP/tractability template; later iterations should confirm with the user if they want more or fewer.
-- (b) "Browser/web agents" is listed as secondary in `primary_agent_setting` but the threat models (especially T1, T2) are arguably most acute there; iteration 2+ should decide whether browser-agent sandboxing (Chromium site isolation, BrowserBase, Anthropic computer-use vision) gets its own subsection or is folded into Q1/Q2.
-
-**Iter 1 severity counts**: Critical=0 High=0 Medium=0 Low=0 (pre-flight only)
-
----
-
-## Iteration 2 critique
-
-Scoring the 31 findings + skeleton draft against the iter 1 rubric. Note: draft.md is still placeholder-only (no patterns yet), so this critique is principally about the findings log; the "fix top issue" pass for iter 2 needs to start materializing §1 + §3 from the now-substantial evidence pile.
-
-### Per-question coverage scorecard
-
-**Q1 — Deployed sandboxing primitives**
-- Required-evidence coverage (vendor stacks): Anthropic Claude Code [f1] ✓, OpenAI Codex [f2] ✓, GitHub Copilot agent [f3] ✓, Cursor [f4], Replit/E2B/Vercel/Modal Firecracker [f5] ✓, gVisor + Kata in K8s "Agent Sandbox" [f6] ✓, Microsoft Wassette + NVIDIA OpenShell [f7] ✓, Devin [f8] ✓, MCP spec [f9] ✓. **Missing must-cites**: (a) Google / DeepMind specific execution-sandbox primitive (Vertex AI code-execution tool, Project IDX / Gemini Code Assist sandbox) — only Frontier Safety Framework [f29] appears, which is governance not primitive; (b) **Azure Container Apps "dynamic sessions"** for AI code interpreter — named in rubric, absent from findings; (c) **OpenAI computer-use / Operator system card** sandbox description — only Codex side covered; (d) **Aider local-shell model** and **OpenHands runtime** explicit citations — listed in rubric, missing; (e) named underlying primitives **Linux Landlock, eBPF/Tetragon, Pyodide, Deno permissions, Chromium site-isolation** — only Landlock appears as a passing mention inside [f7].
-- Source-tag accuracy: [f1] Claude Code tagged [Operational] — defensible (engineering post about a shipped product with deployment numbers); could equally be [Deployed]. [f5] Vercel/E2B/Modal tagged [Deployed] — correct. [f7] Wassette tagged [Deployed] — Wassette is "released as open source" with a runtime, fair, though it's not the same as "shipped inside an agent product." Borderline; consider [Operational] split.
-- Industrial %: 9/9 industrial (I1/I2). ✓ well above 40%.
-- Severity: **High** — multiple named must-cite stacks missing (Google/Vertex, Azure Container Apps dynamic sessions, OpenHands/Aider, OpenAI Operator).
-
-**Q2 — Documented failure modes**
-- Required-evidence coverage: EchoLeak [f10] ✓, MCPoison + Rules File Backdoor [f11] ✓, Cursor → EC2 (Reco/Pillar) [f12] ✓, Anthropic agentic-misalignment / blackmail [f13] ✓, Attacker Moves Second + 78-study meta [f14] ✓, Anthropic browser-agent 1% ASR [f15] ✓, OpenAI Atlas "may never be fully solved" [f16] ✓. **Missing must-cites**: (a) Simon Willison's catalog of markdown/image-channel exfil PoCs (only the lethal-trifecta framing [f18] is present, none of the named exfil-vector posts); (b) **runc CVE-2024-21626 "Leaky Vessels"** and Firecracker advisories — the entire systems-CVE thread is absent (Q2 rubric explicitly required this); (c) **Slack AI exfil (PromptArmor 2024)** and **ChatGPT plugin/connector exfil PoCs** by named researchers — Embrace The Red, Zenity post-mortems beyond EchoLeak — none cited; (d) irreversible-action incidents (`rm -rf`, force-push, secret leak via legitimate egress) named — only [f12] partially.
-- Source-tag accuracy: [f13] Anthropic agentic-misalignment tagged [Research] — correct (it is a research-lab eval, not a deployed system). [f15] Anthropic browser tagged [Operational] — defensible; this is a launched extension. [f10] EchoLeak [Operational] — correct (real CVE).
-- Industrial %: ~6/7 industrial (only [f14] is A1). ≈86%. ✓
-- Severity: **High** — runc/Firecracker CVE thread missing is a Critical-adjacent omission for a sandboxing survey; Slack/Copilot-365 exfil catalog is also missing.
-
-**Q3 — Mechanisms beyond raw sandboxing**
-- Required-evidence coverage: CaMeL [f17] ✓, Lethal Trifecta + Rule of Two [f18] ✓, Design Patterns (Beurer-Kellner) [f19] ✓, FIDES (Microsoft IFC) [f20] ✓, NeMo Guardrails + Lakera [f21] ✓, AgentDojo [f22] ✓, Redwood AI Control [f23] ✓, Anthropic Strengthening Red Teams + SHADE-Arena [f24] ✓. **Missing must-cites**: (a) **Spotlighting (Hines et al., MS 2024)** — named in rubric, absent; (b) **policy-language deployments for agents**: Cedar / OPA / AWS Verified Permissions / Permit.io / Oso — entirely missing as Q3 references (only AgentSpec [f26] under Q4); (c) **learned guard-model deployment evidence**: Llama Guard 1/2/3, ShieldGemma, Granite Guardian, Anthropic Constitutional Classifiers — explicitly named in rubric, none cited (research_status.md gap (iv) already flagged this); (d) **IsolateGPT / SecGPT (Wu et al., NDSS 2024)** — listed in rubric, absent; (e) ephemeral-credential pattern (AWS STS / GCP short-lived tokens) — absent as a named Q3 mechanism beyond Vercel's "credential brokering" mention in [f5].
-- Source-tag accuracy: [f17] CaMeL tagged [Research] — correct (no shipped product yet). [f21] NeMo / Lakera [Deployed] — correct. [f18] Meta Rule of Two tagged [Deployed] — Meta's framework is published guidance with reported internal use; arguably [Operational] (a stated principle) rather than [Deployed] (a product-level enforcement) — minor.
-- Industrial %: roughly 4/8 I1-I2 (NeMo/Lakera, Rule-of-Two, Anthropic SHADE, AgentDojo industrial-adjacent). The taxonomy/IFC heart of Q3 is academic. Below 40%? Closer to 50% if Rule-of-Two and Redwood count as I2.
-- Severity: **High** — learned-guard-model evidence missing (a checklist item) + no policy-language deployments cited.
-
-**Q4 — Formal methods entry points**
-- Required-evidence coverage: HotOS '25 Contextual Agent Security [f25] ✓, AgentSpec [f26] ✓, "Systems Security Foundations for Agentic Computing" [f27] ✓, ZK proofs + supply-chain formal analysis [f28] ✓. **Missing must-cites**: (a) **Cedar's Lean/Dafny mechanization (Cutler et al., AWS 2024)** — the single most important "deployed + verified" anchor named in the rubric, absent; (b) **IFC/type-system line** — IsolateGPT / SecGPT (Wu et al. NDSS 2024), FlowCert, Jeeves revivals — none cited; (c) **verified seccomp / eBPF**: Jitterbug, PREVAIL — absent (the [f7] OpenShell mention is purely descriptive); (d) **TLA+/P/Alloy spec of MCP or planner-executor** — none located, but rubric asked to look; (e) **proof-carrying code lineage (Necula) → modern proof-carrying answers / SLSA-Sigstore analogues** — absent.
-- Source-tag accuracy: [f17] CaMeL also flagged as Q4 — fair (capability/IFC bridge). [f20] FIDES Q3+Q4 — correct. [f25] HotOS [Research] — correct (position paper).
-- Industrial %: 1/4 industrial (only [f28] half). Q4 has the lowest industrial share, which is *expected* given the topic, but the missing Cedar-verified anchor would push it up.
-- Severity: **Critical** — Cedar's verified mechanization is the rubric's named exemplar for "deployed + verified" and its absence makes the Q4 narrative unbalanced toward pure research.
-
-**Q5 — Research-leverage / gaps**
-- Required-evidence coverage: Frontier Safety Framework v3 [f29] ✓, Anthropic NIST RFI [f30] ✓, ControlConf + AISI [f31] ✓. **Missing must-cites / outputs**: The rubric requires ≥3 candidate bets each with {gap, T1–T4 mapping, MVP artifact, tractability}. **Zero concrete bets exist anywhere yet** — neither in findings nor in the draft. [f25], [f27], [f17], [f20] provide the *substrate* for bets but no synthesis has produced bet objects.
-- Source-tag accuracy: [f29] FSF [Deployed] — correct (a governance framework in operational use). [f30] Anthropic NIST RFI [Deployed] — borderline; this is a policy document, not a deployed mechanism. Recommend re-tag to [Operational] (a publicly stated frame).
-- Industrial %: 3/3 industrial. ✓
-- Severity: **High** — no actual bet objects produced; this is the highest-leverage gap iter 2's fix-pass must close.
-
-### Cross-cutting checks
-
-**Anti-pattern hits** (from iter 1 list 1–10):
-- AP #6 (missing performance/ergonomics overhead numbers per technique class): partially hit. We have latency for Firecracker [f5: 125–200 ms] and gVisor/Kata [f6: 150–300 ms boot, 100–300 MiB/pod] and millisecond-scale for AgentSpec [f26], plus AgentDojo task-success deltas [f17: 77% vs 84%]. But no overhead data for: WASM/Wassette tool execution, NeMo Guardrails, runtime classifiers (Anthropic browser defense latency cost), CaMeL interpreter overhead. **Severity: Medium**.
-- AP #9 (naming "formal methods" without a specific property + tool/logic): partially hit. [f27] talks about "policy languages amenable to formal reasoning" without naming a tool. [f28] names Fiat-Shamir ZK proofs (good). [f17] CaMeL has "provable security" but the property is left implicit in our finding (the original paper does specify it; our finding should). **Severity: Low** — easy to fix in synthesis.
-- AP #10 (burying MCP-specific risks): not hit. [f9] [f11] [f28] explicitly treat MCP. ✓
-- AP #2 (conflating [Research] with [Deployed]): no clear violations spotted. ✓
-- AP #3 (missing T1–T4 scoring in comparison table): the table is still a placeholder, will hit if iter 2 fix-pass doesn't populate it. **Severity: High (pending)**.
-- AP #4 (recommending >6-mo / large-team bets): N/A yet — no bets exist to over-scope.
-- AP #5 (treating PI as solved): not hit. [f14] [f15] [f16] all anchor the "not solved" framing. ✓
-- AP #7 (<30% industrial citations): not hit. Aggregate ≈61%. ✓
-- AP #8 (over-indexing one vendor): not hit. Anthropic (5), OpenAI (2), Google/DeepMind (3), MS (3), Meta (1), GitHub (1), Cursor (1), Replit/E2B (1 combined), Devin (1), NVIDIA (1), Lakera (shared 1). Spread is healthy.
-
-**Comparison-table feasibility**: With current findings, ~8 rows are populatable: bubblewrap/Seatbelt (Claude Code, Codex), Firecracker microVM (Replit/E2B/Vercel/Modal), gVisor (K8s Agent Sandbox), Kata Containers, WASM/Wassette, egress-allowlist proxy (Copilot Squid, Devin), CaMeL (capability/IFC), FIDES (IFC), NeMo/Lakera (runtime monitor), Redwood Control (T4 control eval), AgentSpec (policy DSL). However: **(a) T1–T4 score columns will be educated guesses for several rows (e.g. FIDES vs T4 is undefined); (b) Overhead column has gaps for WASM, NeMo, Anthropic browser defense; (c) Assurance column needs care — CaMeL "provable security" needs the actual property named.** Feasible to populate at Medium confidence; one more iteration on overhead numbers (research_status iter-2 gap (iii)) would raise to High confidence.
-
-**Claim grounding spot-check** (most consequential claims):
-- [f1] "84% reduction in permission prompts" — Anthropic's engineering post does state this for internal deployment of sandbox-runtime. ✓
-- [f15] "~1% ASR on Claude Opus 4.5 browser extension" — sourced to Anthropic's prompt-injection-defenses page. Plausible, matches reported framing; *but the finding combines training-time RL + runtime classifier as a single claim — the actual page may attribute the gain primarily to RL training, not classifiers.* Flag for verification in synthesis. **Severity: Low** but verify.
-- [f17] "77% AgentDojo task success with provable security, vs 84% undefended" — CaMeL paper reports utility numbers; the exact 77 vs 84 split needs cross-check against the paper's table (some writeups quote slightly different numbers depending on subset). **Severity: Low** but verify before quoting in §3 table.
-- [f14] "Attacker Moves Second bypasses 12 published defenses with >90% ASR" — matches the paper's headline claim. ✓
-
-**Scooping check**: Watchlist orgs in the last ~60 days (Mar–May 2026):
-- Anthropic: Sabotage Risk Report (Opus 4.6), Strengthening Red Teams, METR red-team report (2026-03) — all about *their* monitoring stack, not a competing survey of agent sandboxing per se. No direct scoop.
-- Google DeepMind: FSF v3 updated April 2026 — governance, not a sandboxing survey. CaMeL follow-up "Operationalizing CaMeL" (arXiv 2505.22852, but that's actually 2025 — the arXiv numbering 2505 = May 2025). No fresh DeepMind survey of sandboxing.
-- Microsoft: FIDES (May 2025) — adjacent, not scooping.
-- "Systems Security Foundations for Agentic Computing" [f27] (Dec 2025 / arXiv 2512.01295) is the **biggest scoop risk**: it is essentially a position-survey on policy languages + formal reasoning for agent security, with 11 case studies, from a multi-institution team. **This is a comparable survey from the last 6 months.** Not strictly inside the 60-day window, but close enough that the DeepMind scientist's own bet must differentiate clearly from it. **Scoop status: Yellow flag — must position against [f27].**
-
-**Out-of-scope creep**: None of the 31 findings drift into RLHF/CAI, pure jailbreak taxonomy, datacenter-tenant security, or generic supply-chain. [f11] MCPoison touches supply chain but is correctly framed as an *agent-toolchain* attack. ✓
-
-### Severity rollup
-
-- Q1: High (4 named vendor stacks missing)
-- Q2: High (runc/Firecracker CVEs missing; named PoC catalog incomplete)
-- Q3: High (learned guard models entirely missing; no policy-language deployments)
-- Q4: Critical (Cedar verified mechanization absent — the rubric's named "deployed+verified" anchor)
-- Q5: High (no concrete bets yet)
-- Cross-cutting: AP #6 Medium, AP #3 pending High, scoop yellow flag for [f27]
-
-**Iter 2 severity counts**: Critical=1 High=5 Medium=1 Low=2
-
-Critical+High = 6 → not a STOP_LOOP candidate. Top fix for iter 2's fix-pass: **close the Q4 Critical (add Cedar's Lean/Dafny mechanization + named-property triple for CaMeL/FIDES) and produce a first cut of ≥3 Q5 bets** — these two together unblock §4 and §5 of the draft and let iter 3 focus on the comparison table + remaining must-cites (Llama Guard, runc CVEs, OpenAI Operator/Vertex sandbox).
-
----
-
-## Iteration 3 critique
-
-### 1. Status of iter 2 top fixes
-
-1. **[Critical] Cedar Lean/Dafny mechanization (AWS 2024)** — **OPEN**. No finding 32–49 covers Cedar's verified mechanization. The Q4 rubric's named "deployed+verified" anchor is still missing. The `[GAP: ...]` marker in Bet 2 ("confirm no Cedar-on-agents verification") was not resolved by a positive citation either.
-2. **[High] runc CVE-2024-21626 "Leaky Vessels" + Firecracker advisories** — **OPEN**. No systems-CVE finding for runc/Firecracker was added. Finding-37 (Claude Code CVE-2025-66479) and finding-33 (IDEsaster, 30+ CVEs) are agent-layer CVEs, not the runtime-primitive CVE thread the Q2 rubric required.
-3. **[High] Llama Guard / ShieldGemma / Granite Guardian / Anthropic Constitutional Classifiers** — **CLOSED (partial)**. Findings 41 (LlamaFirewall), 42 (Llama Guard 3), 43 (Granite Guardian 4.1), 44 (ShieldGemma) provide tri-vendor evidence. Anthropic Constitutional Classifiers specifically still not cited as a distinct artifact (finding-15 covers a different Anthropic defense).
-4. **[High] Fill 4 draft `[GAP: ...]` markers** — **OPEN (all 4 still present in draft.md)**. The findings log grew to 49 entries but the draft itself was *not re-edited* in iter 3: Pattern 3, §2.5, Bet 2, Bet 6 still carry their `[GAP: ...]` text verbatim. FIDES latency datapoint also not added.
-5. **[High] Reframed Q5 bets dodging the "Firewalls All You Need?" scoop** — **PARTIAL**. Finding-49 surfaces the scoop paper itself (Bhagwatkar et al., DeepMind-affiliated) and explicitly motivates "verified-benchmark / formal-attacker model" reframing — but the *draft's Bets 1–6 were not rewritten* to absorb this. The reframing exists in finding-49's "why it matters" prose, not in §4.
-
-**Net**: 1 of 5 fixes meaningfully closed; the draft has not absorbed iter 3's 18 new findings at all. This is a draft-incorporation gap as much as a research gap.
-
-### 2. Draft-level audit
-
-**§1 Applied practices (5 patterns)**
-- All 5 patterns are tied to I1/I2 sources. ✓
-- DeepMind-scientist trust scores (1–5): P1 (OS sandbox) **5** — boring, deployed, well-cited; P2 (microVM + egress) **5**; P3 (WASI capabilities) **3** — still has unresolved `[GAP]` and Wassette deployment scale is light; P4 (CaMeL/FIDES) **4** — well-grounded but the "verified" claim needs the actual property named (noninterference? robust delegation?) per AP #9; P5 (control evals) **4** — solid, but the [Operational]/[Research] split tag is honest.
-- Tag honesty: ✓ Pattern 4 is correctly [Research]; Pattern 5's split-tag is honest; Pattern 1's [Deployed] is fine.
-- **AP #9 hit**: Pattern 4 says "verified at the interpreter / policy layer (CaMeL gives security proofs over the DSL semantics)" without naming the property (noninterference vs. capability-safety vs. robust delegation) or the proof tool. **Severity: Low**.
-
-**§2 Narrative synthesis**
-- Every subsection 2.1–2.5 is grounded in finding citations. ✓ No hand-waving paragraphs.
-- §2.5 still ends on the un-resolved `[GAP: ...]` Cedar marker. **Severity: Medium** (visible to readers, undermines the FM-section credibility).
-- §2.2 misses the new finding-45 (Gemini Enterprise Agent Platform Agent Sandbox + cryptographic agent ID) which is *the* deployed Google primitive the iter-2 critique flagged as a must-cite for Q1. Iter 3 found it (finding-45) but did not weave it into §2.2. **Severity: High** (named must-cite missing from the deployed-primitives section despite the evidence existing).
-- §2.5 should cite finding-46 (DeepMind's "Approach to Technical AGI Safety," Apr 2025, two-line-defense framing) as the canonical internal-DeepMind agenda paper. Currently absent. **Severity: Medium**.
-
-**§3 Comparison table — spot-checks**
-- Claude Code row: "low (84% prompt reduction)" — checked against finding-1: 84% is correctly stated. ✓
-- CaMeL row: "-7pp utility vs baseline" (77 vs 84) — finding-17 says exactly 77 vs 84. ✓
-- FIDES row: latency cell still `[GAP: latency #]`. Iter-3 findings did not close this. **Severity: Medium**.
-- NeMo/Lakera row: "defeated by [finding-14]" framing is supported by finding-14. ✓
-- **Missing rows** given new findings: LlamaFirewall (finding-41: ASR 1.75% with combined Minimizer+Sanitizer — directly comparable to AgentDojo baselines and explicitly cited by finding-49). OpenHands V1 with Security Analyzer (finding-39: HIGH-risk gating). Gemini Enterprise Agent Sandbox (finding-45: cryptographic agent ID). **Severity: High** — three first-class deployed/research rows omitted; the comparison table is the survey's load-bearing artifact and these omissions are visible.
-
-**§4 Research bets — overlap and tractability**
-- Bets 1 (IFC type system for MCP), 2 (verified DSL for Rule-of-Two), 3 (TLA+/P spec of CaMeL), 5 (verified seccomp/Landlock), 6 (ZK-MCP) are meaningfully different.
-- **Bet 1 vs Bet 3 partial overlap**: both target the CaMeL planner-executor pattern with FM (Bet 1 = type-system soundness, Bet 3 = model-checked protocol invariants). Defensible as different artifacts (type system vs spec) but should be tightened in synthesis. **Severity: Low**.
-- **Scoop-dodge**: Bet 4 (control-eval monitor + temporal logic) is the only one that touches T4 in a non-firewall way; *none* of the 6 bets has been rewritten to absorb finding-49's "benchmark-hardening / verified-attacker-model" reframing. The closest is Bet 4, but it does not name the verified-attacker-model angle. **Severity: High** — iter-2 fix #5 was explicitly to reframe ≥1 bet against the scoop, and that did not happen.
-- **Tractability for single scientist in 3–6 months**: Bet 5 (verified seccomp compiler) is the most likely to bust scope — verified-seccomp work (Jitterbug) is ~12-month projects with sizeable proof engineering; flagging as **Severity: Medium**, recommend scope-cut to "verified soundness of a *single* capability translation rule, not the full compiler."
-- **AP #4 risk**: Bet 6 (ZK-MCP) is acknowledged as "longer-shot" — honest but borderline. ✓
-
-**§5 Bibliography**
-- All findings 1–31 are cited in §1–§4. ✓
-- **Findings 32–49 (the 18 iter-3 additions) are entirely absent from §1–§5**. The bibliography stops at finding-31. This is the central iter-3 gap: the research log advanced, the draft did not. **Severity: Critical** — synthesize-readme will refuse to finalize if §1 patterns aren't tied to the latest evidence, and the comparison table is missing rows for findings 39, 41, 45 specifically.
-
-### 3. Cross-cutting checks
-
-- **Anti-pattern hits**: AP #6 (overhead numbers) — improved by finding-40's latency table, but **the draft does not yet reference finding-40**; the §3 table still shows old per-row latency figures. Severity: Medium. AP #9 (FM property naming) — still partial in Pattern 4. AP #3 (T1–T4 scoring in table) — table is populated, ✓.
-- **Out-of-scope creep**: None. ✓
-- **Industrial % per question**: Q1: 9/9 industrial → with finding-39 (I2), finding-45 (I1) added, still ≥80%. Q2 with findings 33–38 added: ~13/14 industrial, ≥90%. Q3 with 41–44 added: ~10/12 industrial, ≥80%. Q5 with 46–48 added: 6/6 industrial. **Aggregate now ≈70%**. ✓ well above 40%.
-- **Scoop status**: Finding-49 (Bhagwatkar et al., 2025-10, DeepMind-affiliated) is a **direct scoop signal** for any "yet another defense" bet. The draft does not yet acknowledge it. Also: finding-27 (Systems Security Foundations, 2025-12) remains a yellow-flag comparable-survey scoop. **Scoop status: Yellow → Orange** if Bets 1–3 are not reframed.
-
-### 4. Severity rollup
-
-- §5 bibliography missing 18 findings: **Critical (1)** — draft staleness blocks /synthesize-readme.
-- §3 comparison table missing LlamaFirewall, OpenHands, Gemini Enterprise rows: **High (1)**.
-- §2.2 missing finding-45 (Gemini Enterprise Agent Sandbox) — named must-cite Q1: **High (1)**.
-- §4 bets not reframed against finding-49 scoop: **High (1)**.
-- Cedar Lean/Dafny still missing (iter-2 Critical, unaddressed): **Critical (1)** — but now Medium-leaning because the rest of Q4 is well-populated; keeping it at Critical per rubric.
-- runc CVE-2024-21626 still missing: **High (1)**.
-- Pattern 4 unnamed FM property (AP #9): **Low (1)**.
-- §2.5 still ends on `[GAP]` Cedar marker; FIDES latency `[GAP]` in §3: **Medium (1)** combined.
-- DeepMind "Approach to Technical AGI Safety" (finding-46) not in §2.5: **Medium (1)**.
-- AP #6 latency table (finding-40) not woven into §3: **Medium (1)**.
-- Bet 1/Bet 3 partial overlap; Bet 5 scope risk: **Low (1)** combined.
-
-**Iter 3 severity counts**: Critical=2 High=4 Medium=3 Low=2
-
-### 5. STOP_LOOP signal
-
-Critical+High = 6 (same as iter 2). **NOT a STOP_LOOP candidate.** Per the diminishing-returns rule, STOP_LOOP requires *two consecutive* iterations with Critical+High = 0; iter 3 is the opposite. **Prediction**: iter 4 will *not* hit STOP_LOOP either, because the dominant problem is now draft-incorporation (18 unincorporated findings, 4 unresolved GAPs, scoop unreflected) rather than research-coverage. If iter 4 focuses exclusively on rewriting §1–§5 to absorb findings 32–49 — drop Bet 1/3 overlap, reframe one bet against finding-49, name CaMeL's actual property, add 3 missing comparison rows, weave in finding-40 latency table, add Cedar-search-result one way or the other (positive cite or explicit "no published Cedar-on-agents work as of iter-4 search") — then iter 5 is a credible STOP_LOOP candidate. Effort=high cap is 8 iterations, leaving margin.
-
-**Top fix for iter 3's fix-pass**: do nothing new in research; instead, **a single comprehensive draft revision pass** that (a) wires findings 32–49 into §1–§5 in their proper places, (b) closes the 4 `[GAP: ...]` markers (positive citation if found in iter 3 sweep; explicit "no evidence located" note otherwise), (c) rewrites Bet 1 or Bet 4 against finding-49's verified-attacker-model framing, and (d) names CaMeL/FIDES's specific property in Pattern 4.
-
----
-
-## Iteration 4 critique
-
-### 1. Status of iter 2 & iter 3 outstanding items
-
-Iter 2 top fixes:
-1. **[Critical] Cedar Lean/Dafny mechanization (AWS 2024)** — **PARTIAL (research CLOSED, draft OPEN)**. finding-50 ("Cedar mechanization — Lean 4, 7 theorems, 1,673 LOC model / 5,714 LOC proofs; production at AWS Verified Permissions") is in the log. **The draft does not cite finding-50.** §2.5 line 81 and Bet 2 line 115 both still print `[OPEN: no public evidence as of 2026-05-11 — neither AWS-Cedar's verification team nor the agent-security community has published a Cedar fork specifically targeted at agent permissions]`. This is factually wrong against finding-50 (+ finding-54: Bedrock AgentCore Policy GA 2026-03-12, Cedar on every MCP call).
-2. **[High] runc CVE-2024-21626 "Leaky Vessels" + Firecracker advisories** — **PARTIAL**. finding-51 (Leaky Vessels CVSS 8.6, runc ≤1.1.11, host FS escape) and finding-52 (Firecracker bounty model + CVE-2026-1386 jailer symlink, ~83K LOC Rust) exist. **Neither is cited in §2.1, §2.3, §3, or §5.**
-3. **[High] Learned guard models** — **CLOSED**. findings 41–44 cited in §3 row + §5; finding-53 (Anthropic Constitutional Classifiers 86%→4.4%, v++ 0.05% refusal / 1% compute) is in the log but **not cited** — Pattern 5 / §2.4 / §3 still lack the Anthropic anchor that the iter 1 rubric explicitly named.
-4. **[High] Fill 4 draft `[GAP: ...]` markers** — **PARTIAL → REGRESSED**. All 4 were converted to `[OPEN: no public evidence as of 2026-05-11]` in iter 3. But findings 50, 54, 56, 58 directly close 3 of those 4 with positive evidence: finding-58 (WaVe, S&P'23 Distinguished, verified WASI runtime with Prusti/Flux) closes Pattern 3's WASI `[OPEN]`; finding-50 + finding-54 close the Cedar `[OPEN]` in §2.5 and Bet 2; finding-56 (FIDES on AgentDojo: 0 policy-violating injections, 16-24% utility uplift, negligible overhead when policies off) closes FIDES `[OPEN: latency #]` in §3. Only the ZK-MCP `[OPEN]` in Bet 6 is genuinely negative — finding-55 confirms no public deployment, and even *that* finding is not cited.
-5. **[High] Reframed Q5 bets against the Bhagwatkar scoop** — **CLOSED**. Bet 7 (Verified attacker-model benchmark) added; "Stop and decide" defends it as the primary recommendation against finding-49.
-
-Iter 3 critique items:
-- LlamaFirewall ASR row in §3 — **CLOSED** (§3 row "NeMo Guardrails / Lakera / LlamaFirewall" now carries 1.75% ASR / 42.7% utility / -90% AgentDojo and explicitly notes adaptive-attack failure mode via finding-14).
-- OpenHands Security Analyzer row — **OPEN** (finding-39 cited in §5 bibliography only; no §3 row).
-- Gemini Enterprise Agent Sandbox in §2.2 — **OPEN** (finding-45 cited in §5 + Bet 7 framing but **not woven into §2.2 deployed-primitives narrative** — the Google must-cite gap is still visible there).
-- CaMeL named property in Pattern 4 — **PARTIAL** ("verified at the interpreter / policy layer (CaMeL gives security proofs over the DSL semantics)" still does not name *noninterference* / *capability-safety* / *robust-delegation* nor the proof tool. AP #9 unfixed).
-- finding-49 absorbed into a bet — **CLOSED** (Bet 7).
-
-### 2. End-to-end draft audit
-
-**§1 Patterns**: 5 patterns, all anchored to I1/I2 findings with honest tags. Overhead lines populated for Pattern 1 (84% prompt reduction), Pattern 2 (125–200 ms), Pattern 5 (AUC 0.87). Pattern 3 still ends on `[OPEN]` that finding-58 closes; Pattern 4 still ends on `[OPEN]` that finding-56 closes. **Pattern 4 AP #9 unfixed** — property name still missing.
-
-**§2 Subsections**: §2.1–2.5 have citations per paragraph. §2.5 last sentence is still the false-negative `[OPEN]` on Cedar-on-agents — directly contradicted by finding-50 + finding-54. §2.4 misses finding-53 (Constitutional Classifiers — the strongest published industrial classifier defense) and finding-57 (LlamaFirewall is *deployed in production at Meta* per InfoQ — a Pattern-5/§2.4 anchor). §2.2 misses finding-45 weave-in (still — iter-3 critic flagged this, iter-3 fix did not address).
-
-**§3 Comparison table**: 15 rows. Spot-check 3:
-- "Firecracker microVM" overhead "125–200 ms typical" — matches finding-5 ✓.
-- "CaMeL" overhead "-7pp utility vs baseline (77% vs 84% AgentDojo)" — matches finding-17 ✓.
-- "FIDES" overhead `[OPEN: paper does not report runtime overhead in the abstract; AgentDojo utility numbers absent from public summary as of 2026-05-11]` — **WRONG**. finding-56 reports 0 policy-violating injections, 16-24% utility uplift over Basic★, "IFC mechanism overhead negligible when policies disabled." This is a quantitative drift / staleness bug.
-
-Missing rows: **Cedar / AgentCore Policy** (finding-50 + finding-54) — the single most important Q4 deployed+verified row, *absent from §3*. **WaVe** (finding-58) — only mechanized WASI verification row, *absent*. **Constitutional Classifiers** (finding-53) — separate from generic learned-guard row because its compute/refusal numbers (0.05% / 1%) dominate the §3 baseline that an IFC bet must beat. **OpenHands Security Analyzer** (finding-39) — still no row. **Gemini Enterprise Agent Sandbox** (finding-45) — still no row.
-
-**§4 Bets**: 7 bets, meaningfully different (Bet 1=IFC type system on MCP; Bet 2=verified policy DSL for Rule-of-Two; Bet 3=TLA+/P spec of CaMeL; Bet 4=control-eval monitor; Bet 5=verified seccomp/Landlock; Bet 6=ZK-MCP; Bet 7=verified attacker-model benchmark). Bets 1 and 3 still partially overlap on CaMeL — iter-3 critic flagged; iter-3 did not resolve. "Stop and decide" paragraph defends Bet 7 against finding-49 — fair. **Bet 2's gap statement now factually wrong**: "There is no Cedar-style verified DSL targeted at agent permissions [OPEN: no public Cedar-on-agents mechanization found as of 2026-05-11]" is contradicted by finding-50 + finding-54 (AWS AgentCore Policy GA 2026-03-12 = a deployed verified-Cedar engine on every MCP tool call). Bet 2 needs a re-framing exactly analogous to Bet 7's anti-scoop move: AgentCore Policy is the scoop, the differentiation has to be trifecta-leg typing / IFC labels on tool schemas (which AgentCore lacks). **This is a Critical-severity correction** that Bet 2 cannot ship without.
-
-**§5 Bibliography**: cites findings 1–49. **Findings 50–58 entirely uncited.** 9 of 58 findings = 15.5% of the research log is sitting unused. Particularly load-bearing uncited findings: 50 (Cedar Lean), 54 (Bedrock AgentCore GA), 56 (FIDES numbers), 58 (WaVe). This is the same draft-incorporation gap iter 3 had against findings 32–49 — *iter 3 absorbed those but the iter-3 P0-closure findings 50–58 added in the same iteration were never themselves absorbed*.
-
-### 3. Quantitative claims spot-check
-
-- Constitutional Classifiers "86%→4.4%" — finding-53 confirms 86% baseline → 4.4% with classifiers; +23.7% compute; +0.38% over-refusal. ✓ But the draft **does not contain this number anywhere** (search confirms). The spot-check is moot because the claim isn't in the draft.
-- LlamaFirewall "1.75% ASR / 42.7% utility / -90%" — finding-41 says combined PromptGuard-2 + AlignmentCheck → 1.75% ASR on AgentDojo from 17.6% baseline = 90% reduction; finding-57 corroborates with Llama-4-Maverick 0.18→0.03 AlignmentCheck-only. Draft text matches finding-41. ✓
-- Cedar "1,673 LOC / 7 theorems" — finding-50 says exactly 1,673 LOC model / 5,714 LOC proofs / 7 theorems. Draft **does not contain these numbers**. Spot-check moot.
-- FIDES utility — draft says `[OPEN: ... utility numbers absent from public summary]`; finding-56 reports 8% above Basic★ with GPT-4o, 16% with o1, 24% with prompt-tuning. **Drift / staleness bug.**
-
-### 4. Anti-pattern sweep
-
-- AP #1 jailbreak-as-defense conflation: not hit ✓.
-- AP #2 [Research]/[Deployed] tag drift: not hit ✓.
-- AP #3 T1–T4 table: present and scored ✓.
-- AP #4 bets >6mo / large team: Bet 5 still flagged Medium (Jitterbug = ~12mo proof engineering); not addressed in iter 3.
-- AP #5 PI-as-solved: not hit (findings 14–16, 49 anchor "not solved") ✓.
-- AP #6 missing overhead numbers: mostly closed for §3, but **§3's FIDES row, Cedar row (missing), WaVe row (missing) still have no numbers** because the underlying findings (50, 54, 56, 58) are uncited.
-- AP #7 industrial citation share / ≥5 patterns: industrial share well above 40%; 5 patterns present. ✓
-- AP #8 vendor over-indexing: not hit ✓.
-- AP #9 FM-property-without-name: **still hit** in Pattern 4 (CaMeL property unnamed). Iter-3 critic flagged this; iter-3 fix did not address.
-- AP #10 MCP risks buried: not hit ✓.
-
-### 5. Industrial % per question (re-check, §5 bibliography)
-
-- Q1: 9/9 industrial = 100% ✓
-- Q2: 6/7 industrial (only finding-14 academic) ≈ 86% ✓
-- Q3: 6/8 industrial ≈ 75% ✓ (CaMeL, Beurer-Kellner academic)
-- Q4: 1/4 industrial = 25%; **with finding-50 + finding-54 (both I1) wired in → 3/6 = 50%**. The draft as-written has Q4 *below* 30% in §5; this is the AP #7 lower bound. Adding 50 and 54 fixes it.
-- Q5: 3/3 industrial ✓
-- Iter 2 additions block: 12/18 industrial ≈ 67% ✓.
-- **Aggregate**: 37/49 cited findings industrial ≈ 76%. ✓ But Q4-specific is below threshold without 50/54.
-
-### 6. Severity rollup
-
-- **Critical (×2)**:
-  1. **False-negative `[OPEN]` markers** in §2.5 and Bet 2 directly contradicted by uncited finding-50 + finding-54 (AgentCore Policy GA + 7-theorem Lean Cedar). This is now a factually-wrong-claim Critical, not merely a coverage gap.
-  2. **Findings 50–58 entirely uncited** in §1–§5, including the iter-2-rubric-named Cedar anchor (50), the deployed Cedar-on-agents GA (54), Anthropic Constitutional Classifiers (53), Meta production-deployment of LlamaFirewall (57), verified WASI runtime WaVe (58), runc Leaky Vessels + Firecracker security model (51 + 52), and FIDES utility numbers (56). `/synthesize-readme` will not finalize against this.
-- **High (×4)**:
-  1. §3 FIDES row carries `[OPEN]` that finding-56 closes — quantitative staleness.
-  2. Bet 2's gap statement is factually wrong against finding-54 (scoop unacknowledged, framing not corrected to trifecta-leg/IFC differentiation).
-  3. §3 missing 4 first-class rows: Cedar/AgentCore, WaVe, Constitutional Classifiers, OpenHands Security Analyzer, Gemini Enterprise Agent Sandbox.
-  4. §2.2 still missing the Gemini Enterprise Agent Sandbox weave-in (iter-3 critic's named must-cite — unaddressed across two iterations).
-- **Medium (×2)**:
-  1. Pattern 4 / §2.5 still does not name CaMeL's property (AP #9) — flagged in iter-3 critique, unaddressed.
-  2. Bet 5 scope risk (Jitterbug-class effort >6mo) — flagged in iter-3, unaddressed.
-- **Low (×1)**: Bet 1 / Bet 3 partial overlap — flagged in iter-3, unaddressed.
-
-**Iter 4 severity counts**: Critical=2 High=4 Medium=2 Low=1
-
-### 7. STOP_LOOP signal
-
-Critical+High = 6 → **NOT a STOP_LOOP candidate**. Per the diminishing-returns rule, two consecutive rounds with Critical=0 High=0 are required; iter 4 has the same Critical+High total as iter 2 and iter 3, with the *same shape of problem*: research log advances, draft never absorbs. **STOP_LOOP prediction for iter 5**: feasible if-and-only-if iter 5 does *exactly one thing*: a draft-only revision pass that wires findings 50–58 into §1–§5, deletes the three false-negative `[OPEN]` markers (Pattern 3 WASI, §2.5 Cedar, Bet 2 Cedar, §3 FIDES), re-frames Bet 2 against the AgentCore scoop, names CaMeL's property, and adds the 4 missing §3 rows. Effort=high cap is 8; iter 5 leaves margin (3 more). If iter 5 does this cleanly and finds nothing new, iter 6 critique becomes a Critical=0 High=0 candidate and iter 7 triggers STOP_LOOP — within the cap.
-
-**Single most-pressing fix for iter 5**: wire findings 50, 54, 56, 58 into §1–§5 and delete/replace the three false-negative `[OPEN]` markers they directly contradict. This single fix collapses both Critical findings and 3 of 4 High findings to Closed in one pass.
-
----
-
-## Iteration 5 critique
-
-Scoring the CURRENT draft state (after iter-5 narrative integration of findings 59–63 and full absorption of findings 50–58). Iter-4 critique scored a pre-integration state; the iter-5 draft is what the critic should have been seeing.
-
-### 1. Status of iter-4 Critical / High items
-
-- **[iter-4 Critical 1] False-negative `[OPEN]` markers in §2.5 and Bet 2 contradicted by f50 + f54** — **CLOSED**. Pattern 6 (new, lines 39–44) cites f50 + f54 with the full 1,673 LOC model / 5,714 LOC proofs / 7 theorems numbers and the GA-2026-03 / 13-regions claim. §2.5 (lines 86–88) re-uses these citations and explicitly reframes "is it possible?" → "what AgentCore's Cedar does not do" (trifecta-leg typing). Bet 2 (lines 124–128) has been rewritten with the trifecta-leg differentiator; the false-negative `[OPEN]` is gone.
-- **[iter-4 Critical 2] Findings 50–58 entirely uncited** — **CLOSED**. All nine findings now cited: f50 (Pattern 6, §2.5, Bet 2, bib), f51 (§2.1 T3, bib), f52 (§2.1 T3, bib), f53 (§2.4, bib), f54 (Pattern 6, §2.5, Bet 2, bib), f55 (Bet 6, bib), f56 (Pattern 4, §3 FIDES row, bib), f57 (§3 LlamaFirewall row, bib), f58 (Pattern 3 assurance, Bet 5, bib). All 63 findings cited in draft (verified by grep).
-- **[iter-4 High 1] §3 FIDES row `[OPEN]` quantitative drift** — **CLOSED**. Row now reads "IFC overhead negligible when policies off; 0 policy-violating injections on AgentDojo vs 20–152 baseline; +16–24% utility vs Basic★ on reasoning models," matching f56 verbatim.
-- **[iter-4 High 2] Bet 2 gap statement factually wrong** — **CLOSED**. Bet 2 now explicitly names AgentCore Policy as the partial scoop and differentiates on trifecta-leg typing (lines 124–125).
-- **[iter-4 High 3] §3 missing rows (Cedar/AgentCore, WaVe, CC, OpenHands, Gemini Enterprise)** — **PARTIAL → MOSTLY CLOSED**. Cedar is now Pattern 6 in §1 (a stronger placement than a §3 row, defensible). OpenHands row present with f62 detail. Gemini Enterprise row present with f45. Constitutional Classifiers does NOT have its own §3 row but is integrated into §2.4 with the 0.05% / 1% compute numbers as a utility-bar reference. **WaVe has no §3 row** — it's in Pattern 3 assurance prose only. **Severity: Low** (acceptable, not a row obligation, but a WaVe row would tighten §3).
-- **[iter-4 High 4] §2.2 missing Gemini Enterprise weave-in** — **PARTIAL**. f45 appears in §3 row + Bet 7 framing but §2.2 narrative (lines 68–70) still does not name Gemini Enterprise Agent Sandbox alongside Anthropic/OpenAI/Cursor/Devin on the deployed-primitives side. **Severity: Medium** — the must-cite for Google in Q1 is now in §3 but not in the Q1-narrative paragraph.
-- **[iter-4 Medium 1] CaMeL property naming (AP #9)** — **CLOSED**. Pattern 4 (line 32) now names CFI + Access Control + IFC explicitly, with f59 citation noting the lack of mechanized noninterference theorem. AP #9 satisfied.
-- **[iter-4 Medium 2] Bet 5 scope risk** — **OPEN**. Bet 5 still scoped at "compiler from typed MCP capability manifest to seccomp-bpf + Landlock profile" without the iter-3 critic's suggested scope-cut to "single capability translation rule." **Severity: Low** (Bet 5 is not the recommended bet; scope risk is honestly flagged in §4 prose).
-- **[iter-4 Low 1] Bet 1 / Bet 3 overlap** — **OPEN**. Bets 1 (IFC type system on MCP) and 3 (TLA+/P spec of CaMeL) are still both anchored on the f59 wedge. The differentiation between "type-system soundness" and "model-checked protocol invariants" is articulated but not sharp. **Severity: Low**.
-
-### 2. Per-question coverage (current draft)
-
-**Q1**: 9 findings in §5 (f1–f9) + iter-2 additions f32, f34, f37, f38, f39, f40, f45 cited in §1/§2/§3. Industrial % ≈ 95% (all I1/I2). Strongest claim: Pattern 1's "84% reduction in permission prompts under default-on sandboxing" (f1). Weakest: §2.2 still missing a Google-side weave-in despite f45 existing.
-
-**Q2**: f10–f16 base + f33 (IDEsaster), f51 (Leaky Vessels), f52 (Firecracker security model) wired in. Industrial ≈ 88%. Strongest: §2.1 T3 paragraph (lines 62) — runc CVE chain, Firecracker contrast, supply-chain reframing all in one tight paragraph. Weakest: Simon Willison's exfil-vector catalog still only via the trifecta framing (f18), not the named blog posts. Severity: Low.
-
-**Q3**: f17–f24 + f41, f42, f43, f44, f53, f60. Industrial ≈ 65% (with iter-3/4 additions). Strongest: Pattern 4's verbatim FIDES property statement ("noninterference for *integrity* on planner inputs, with a pragmatic relaxation for confidentiality"). Weakest: Spotlighting (Hines et al., MS 2024), IsolateGPT/SecGPT — iter-2 critic-flagged must-cites — still absent. Severity: Low.
-
-**Q4**: f25–f28 + f50, f54, f56, f58 wired in. Industrial ≈ 60% (was 25% pre-iter-3). Strongest: §2.5's "place the proof obligation on the interpreter / monitor / capability checker, never on the LLM" framing tied to f27 + f59. Weakest: no TLA+/P spec for MCP cited — defensible because none exists (the gap is Bet 3 itself).
-
-**Q5**: f29–f31 + f46, f47, f48, f49, f55, f61, f63. Industrial ≈ 90%. Strongest: Bet 7's "differentiated from Bhagwatkar et al." paragraph — directly addresses the f49 scoop with the *mechanized attacker model* angle. Weakest: Bets 1 and 3 differentiation (Low).
-
-### 3. Draft section audit
-
-- **§1 Patterns 1–6**: each has I1/I2 citation, honest tag, threat-coverage line, assurance line, overhead note. Pattern 6 (Cedar / AgentCore) is properly added. ✓
-- **§2 Subsections 2.1–2.5**: every paragraph carries a finding citation. ✓ Only §2.2 narrative-prose gap is Gemini Enterprise (in §3 + Bet 7 only).
-- **§3 Comparison table**: 15 rows (counted lines 94–112). All have T1–T4 + Assurance + Deployability + Overhead populated (after iter-5 closure of the FIDES `[OPEN]`). Spot-check: (a) Cedar / AgentCore Policy *row* not present — folded into Pattern 6; LlamaFirewall row carries 1.75% ASR / 86M BERT-class match f41 ✓; OpenHands row carries 72% SWE-Bench Verified / 67.9% GAIA match f39 ✓; Gemini Enterprise row carries crypto-ID claim match f45 ✓.
-- **§4 Bets**: 7 bets each have (Gap, Threats addressed, MVP artifact, Tractability). Bet 7's differentiation from f49 (Bhagwatkar et al.) is explicit and double-stated. ✓
-- **§5 Bibliography**: all 63 findings cited (verified). ✓
-
-### 4. Quantitative spot-check (4 claims)
-
-- **Cedar "7 theorems / 1,673 LOC model / 5,714 LOC proofs"** (Pattern 6 line 40) — f50 confirms exactly these numbers ✓.
-- **FIDES "0 successful policy-violating injections vs 20–152 baseline"** (Pattern 4 line 33; §3 row) — f56 confirms exactly ✓.
-- **AgentCore Policy "GA 2026-03 across 13 AWS regions, every MCP-compatible tool call intercepted"** (Pattern 6 line 40, §2.5 line 88) — f54 confirms "GA 2026-03-12, across 13 AWS regions, every tool call intercepted" ✓.
-- **CC v++ "0.05% refusal rate at ~1% compute"** (§2.4 line 82) — f53 confirms "refusal rate 0.05% on production traffic, ~1% additional compute" ✓. (Prompt mentioned "4.4% blocked" — that is the v1 jailbreak ASR number from f53, not actually in the iter-5 draft; the v++ numbers are what the draft uses, and they match.)
-- **WaVe "0% annotation overhead under Flux"** (Pattern 3 line 28) — f58 confirms "~0% annotation overhead under Flux" ✓.
-
-No drift. ✓
-
-### 5. Anti-pattern sweep
-
-- AP #1 (jailbreak-as-defense conflation): not hit ✓
-- AP #2 ([Research]/[Deployed] drift): not hit; Pattern 4 correctly [Research] for CaMeL/FIDES, Pattern 6 correctly [Deployed] for Cedar/AgentCore ✓
-- AP #3 (T1–T4 table): present, all rows scored ✓
-- AP #4 (>6mo / large-team bets): Bet 5 still flagged Medium internally; Bets 6 / 7 honestly flagged; Bet 7 recommended is in scope ✓
-- AP #5 (PI-as-solved): not hit; f14/f15/f16/f49 anchor "not solved" ✓
-- AP #6 (overhead numbers): all 15 §3 rows now carry numbers ✓
-- AP #7 (industrial share ≥30%, ≥5 patterns I1/I2): 6 patterns, industrial share well above 40% ✓
-- AP #8 (one-vendor over-indexing): healthy spread ✓
-- AP #9 (FM property without name): **fixed** — Pattern 4 names CFI + Access Control + IFC; Pattern 6 names Lean 4 + 7-theorem validation soundness ✓
-- AP #10 (MCP risks buried): not hit ✓
-
-### 6. Industrial-source share (re-check)
-
-Q1: ~95% · Q2: ~88% · Q3: ~65% · Q4: ~60% · Q5: ~90% · Aggregate ≈80% across 63 findings. ✓ well above 40%.
-
-### 7. Out-of-scope creep
-
-None. No drift into RLHF / datacenter / pure-jailbreak / general-supply-chain. ✓
-
-### 8. Scoop status (briefly checked)
-
-Two queries: "agent sandboxing survey 2026 formal methods LLM tool use" + "'agent security' survey 2026 MCP sandbox prompt injection benchmark." Surfaced: arXiv 2601.17548 (PI on agentic coding assistants, meta-analysis — already covered via f14 lineage), MCPSecBench (Aug 2025 — benchmark, not a survey, would be a fine f64 if any iter-6 ran but does not scoop the *applied-practices* framing), Preprints "Agent Harness" survey (Apr 2026, 202604.0428) — adjacent, frames "labeled-transition-system semantics for the execution loop" which is *complementary* to Bet 3 (TLA+/P spec) rather than scooping it. **No new comparable applied-practices + FM survey** between 2026-03 and 2026-05 to threaten the draft. Scoop status: **Green** (downgraded from Yellow at iter-3).
-
-### 9. Severity rollup
-
-- §2.2 narrative-prose missing Gemini Enterprise weave-in (f45 cited only in §3 + Bet 7): **Medium (1)**
-- WaVe has no §3 row (assurance prose only in Pattern 3): **Low (1)**
-- Spotlighting / IsolateGPT / SecGPT iter-2-flagged must-cites still absent in Q3: **Low (1)**
-- Bet 1 / Bet 3 differentiation could be sharpened: **Low (1)**
-- Bet 5 scope-cut suggestion still not absorbed: **Low (1)**
-
-**Iter 5 severity counts**: Critical=0 High=0 Medium=1 Low=4
-
-### 10. STOP_LOOP decision
-
-**Critical=0, High=0** for the first time in the loop. The diminishing-returns rule requires two consecutive Critical=0/High=0 rounds. Iter 4 had Critical=2 / High=4 — but those critiques scored a pre-iter-4-narrative state. The iter-4 narrative-update subagent had already wired findings 50–58 into the draft in parallel with the iter-4 critique, so the iter-4 Criticals were *already partially fixed* by the time iter-5 began; iter-5's job was to absorb f59–63 and clean up the residue, which it did.
-
-Two defensible reads:
-- **Read A (strict diminishing-returns)**: iter-5 is the FIRST genuinely clean round on a draft state the critic has seen. Run iter-6 to confirm. **Recommendation: ONE more iteration (iter-6) before STOP_LOOP**, focused on the 1 Medium (Gemini Enterprise weave into §2.2) + the 4 Lows.
-- **Read B (parallel-fix accounting)**: the iter-4 Criticals were *factually fixed in the draft* by the time iter-4 ended (the iter-4 critique scored stale state per the iter-4 critic's own admission); iter-5 confirms Critical=0/High=0 against the *current* draft. Therefore iter-5 effectively IS the second clean round, and STOP_LOOP is justified now.
-
-**The honest call**: the residual Medium (§2.2 Gemini Enterprise weave) and 4 Lows are all polish-level. They will not change the synthesize-readme verdict and `/synthesize-readme`'s gates (≥5 patterns each tied to I1/I2, ≥30% industrial citations) are passed comfortably (6 patterns, ~80% industrial). Read B is defensible.
-
-**Recommendation: STOP_LOOP**. If the user wants a Lego-perfect §2.2 paragraph + WaVe §3 row, that is a 15-minute synthesize-readme touch-up, not a full iter-6 round. The iter-4 Criticals were fixed in the draft before iter-5 began; iter-5 verified zero remaining Criticals/Highs against the current state. Effort=high cap is 8 iterations; we are at 5 with 3 remaining margin — STOP_LOOP now leaves headroom if synthesize-readme surfaces something unforeseen.
-
-**Top fix for synthesize-readme polish** (not a blocker): add one sentence to §2.2 line 70 weaving Gemini Enterprise Agent Sandbox + per-agent crypto-ID (f45) alongside the Anthropic/OpenAI/Cursor/Devin convergence — closes the Q1 narrative-prose gap and brings Google to par with the other named vendors in the deployed-primitives paragraph.
-
-STOP_LOOP
+# Iter 2 Critique
+
+Reviewer note: as of read time, `draft.md` is still nearly all `[TODO iter N]` stubs (TL;DR, Patterns at-a-glance table, all 5 patterns, all 7 narrative subsections, comparison table, when-to-use rubric, open questions, bibliography). Per the critique-loop SKILL, stubs awaiting fill are not by themselves issues. This critique therefore concentrates on (a) flaws already locked in by `new_findings_log.md` that will propagate into the fill, and (b) structural/scoping/coverage problems that the narrative-fill agent will reproduce unless flagged now.
+
+## Severity summary
+- Critical: 2
+- High: 6
+- Medium: 7
+- Low: 4
+
+## Issues
+
+### [Critical] No applied pattern content exists yet — §1 gate at acute risk (axis: 9 Applicability / 10 Readability)
+**Where**: `draft.md` §1 "Applied Practices (≥5 patterns)" — every row of the at-a-glance table and all 5 pattern subsections are `[TODO iter N]`.
+**Problem**: `synthesize-readme` will refuse to finalize unless §1 has ≥5 prose-led patterns tied to I1/I2 sources. With one iteration nominally remaining at the medium-effort cap (3) — and 5 at the high-effort cap (8) declared in `research_status.md` — iter 2's narrative-fill agent must produce all five patterns to a publishable quality bar, not just sketch them. The findings log has enough material but it is unstructured.
+**Why it matters**: This is the headline applied output of the whole topic. If iter 2 fills patterns to "good enough to discuss" rather than "good enough to ship," iter 3 will be spent on rewrites rather than gap-closing on Q3/Q5/Q7.
+**Suggested fix**: Iter 3 critic should treat any pattern that (i) lacks an operational number in prose, (ii) lacks ≥1 I1/I2 source, or (iii) cites only [Research] tags as a Critical issue and demand rewrite. For iter 2 fill: propose the five patterns below as the locked-in skeleton so iter 3 only has to refine, not redesign:
+  1. "Put the OS boundary outside the agent before relaxing approval prompts" (Claude Code bubblewrap/Seatbelt 84% prompt reduction; Cursor 2.0 Seatbelt/Landlock; Cognition microVM-per-session; e2b Firecracker 150 ms).
+  2. "Separate trusted-instruction and untrusted-data channels by construction" (CaMeL dual-LLM + capability interpreter; Spotlighting ASR >50% → <2%; Willison dual-LLM essay).
+  3. "Layer a monitor-LLM behind the guardian-classifier rather than instead of it" (ChatGPT Agent 62%→47%→23% with monitor; Anthropic Constitutional Classifiers 40× cost cut + 0.05% refusal; weak-to-strong monitor +15% TPR@FPR 0.01).
+  4. "Treat MCP servers and third-party tool returns as the dominant trust boundary" (MCP OAuth 2.1 spec; XTHP 75% vulnerability rate; MSB; Claude for Chrome attack-rate before/after).
+  5. "Budget for adaptive-attack failure: assume guardian+structural defenses fail correlated, not independently" (Zhan et al. 2503.00061; Embrace The Red chains; SHADE-Arena monitor AUC ceilings).
+
+### [Critical] Threat-coverage matrix (Q1) and when-to-use rubric (Q7) not yet structured — risk of producing a list, not a matrix/decision tree (axis: 2 Coverage / 8 Synthesis)
+**Where**: `draft.md` §2.2 and §4 are both single `[TODO iter N]` lines; `new_findings_log.md` covers Q1/Q7 unevenly (Q7 is flagged "emergent" with no published rubric, only framings).
+**Problem**: Both deliverables require structured output (a literal matrix; a literal decision tree or checklist). If iter 2's narrative-fill produces only prose, iter 3 will have to redo them.
+**Why it matters**: Q1 (matrix) and Q7 (rubric) are the two questions a designer most needs to lift directly. They are the deliverables that distinguish this topic from a generic literature review.
+**Suggested fix**: Have the narrative-fill agent commit to a concrete shape before writing — Q1 as a 7-attack-class × 5-mechanism-family Markdown table with cell values `S/P/N` (stops/partial/none) and a footnote-citation per cell; Q7 as a 6-step ordered checklist gated on trust-boundary, autonomy level, action reversibility, blast-radius cost, available eval budget, and incident-response posture.
+
+### [High] [Operational] vs [Deployed] tags applied inconsistently (axis: 1 Evidence quality)
+**Where**: `new_findings_log.md` lines 19 (Petri), 118 (Constitutional Classifiers), 128 (Claude for Chrome), 138 (Claude Code sandboxing).
+**Problem**: Petri is tagged `[Operational]` in the header but the body parenthetical says "[Deployed] (Anthropic internal auditing tool)" — internally inconsistent. Constitutional Classifiers is tagged `[Operational]` but the published artifact is a research paper + blog with no public production telemetry beyond the cited 0.05% refusal rate; CC fits `[Operational]` only if "shipped in claude.ai" is the bar, which the source language does not actually confirm at iter 1 evidence level. Llama Guard is tagged `[Deployed]` but Meta does describe production system-prompt usage in Llama Stack — that may justify `[Operational]`.
+**Why it matters**: The whole `[Research]/[Deployed]/[Operational]` taxonomy is the readability gate that lets a research scientist tell "this has been load-bearing in prod" from "this is a paper claim." Inconsistent tagging silently launders research claims as operational ones.
+**Suggested fix**: Re-tag with a written rubric: `[Research]` = paper/benchmark; `[Deployed]` = shipped in a named product, no public telemetry; `[Operational]` = shipped in a named product *with publicly reported production numbers (latency / refusal / incident counts)*. Apply rubric to all 30 entries; expect Constitutional Classifiers to stay `[Operational]` (production refusal-rate number); Petri to flip to `[Deployed]` (no production telemetry — it's an auditing tool, not a runtime guard); Llama Guard to stay `[Deployed]` unless a Meta runtime metric is added.
+
+### [High] NVIDIA "Architecting Secure AI Agents" citation has a fabricated-looking arXiv ID (axis: 1 Evidence quality / 7 Source quality)
+**Where**: `new_findings_log.md` line 70 — `arXiv 2603.30016 (cached)` with date "2026".
+**Problem**: arXiv IDs are date-prefixed `YYMM.NNNNN`. `2603` would imply March 2026, which is plausible given the May 2026 environment date, but the file should be verified to exist in `papers/` and the abstract checked. Several other "cached" IDs (e.g., `2601.04603` for next-gen Constitutional Classifiers, `2603.30016`) should be verified — three-digit suffixes vs five-digit suffixes vary across years and a hallucination here would poison the bibliography.
+**Why it matters**: An invented arXiv ID in the bibliography is a Critical-severity defect at synthesis time. Better to catch it now.
+**Suggested fix**: Run `ls topics/agent-sandboxing/papers/ | sort` and cross-check every "cached" ID; for any that fail, either fetch via `tools/fetch_pdf.py` or downgrade the citation to URL-only / remove. Specifically verify: 2603.30016, 2601.04603, 2503.18813, 2506.15740, 2508.19461, 2403.04960, 2504.20984, 2503.18666, 2406.13352, 2503.00061.
+
+### [High] Adaptive-attacks counter-argument under-amplified (axis: 5 Counter-arguments)
+**Where**: `new_findings_log.md` entry for Zhan et al. 2503.00061 is a single bullet with ASR >50% across 8 defenses, but no entry pushes back on the guardian-cascade and structural-training results in the same log (SecAlign, Spotlighting, Constitutional Classifiers).
+**Problem**: The "adaptive attacks break everything" line is the strongest defeater for §2.5 / Q4 (correlated failures) and §4 (Q7 rubric must internalize it). Today it is one of 30 entries and could be lost in synthesis.
+**Why it matters**: The whole reason the topic compares static sandboxing vs. dynamic mechanisms is that dynamic mechanisms have a structural weakness adaptive attacks exploit; without amplification the doc will read as mechanism-positive and miss the headline tradeoff.
+**Suggested fix**: Promote Zhan et al. + Embrace The Red + Bhagwatkar et al. ("simple firewall hits 100% on AgentDojo, but…") to a dedicated "Counter-evidence" subsection inside §2.5; require every pattern in §1 to name at least one bypass result that applies to it.
+
+### [High] OPA / Cedar / policy-engine evidence gap acknowledged in iter-1 log but not addressed in plan (axis: 2 Coverage / 7 Source quality)
+**Where**: `new_findings_log.md` lines 360, 372 (gap explicitly flagged), `research_status.md` mechanism family list.
+**Problem**: Iter 1 already flagged that policy-engine evidence is thin (only AgentSpec, NeMo Guardrails, ProbGuard with applied numbers; no academic eval of OPA/Cedar in the agent context). Iter 2's `new_findings_log.md` has not been updated, so this gap will carry into iter 3 unless flagged. Without an OPA/Cedar applied case study, the comparison table in §3 will have an empty cell that the rubric depends on.
+**Why it matters**: Policy engines are one of the four sub-axes of dynamic mechanisms in the topic's own scope (research_status.md line 41); shipping a survey that under-treats them is a coverage failure.
+**Suggested fix**: Iter-2 research-iterate agent must specifically chase: (a) Cedar usage in Bedrock AgentCore / IAM-for-agents docs (AWS blogs), (b) OPA-based MCP gateways (Snyk's MCP-Guardian, any Apigee/Kong AI-gateway docs), (c) academic evals e.g. "policy-as-code for LLM-tool-use." Target at least 2 I1/I2 sources with reported overhead or coverage numbers.
+
+### [High] Monitor-LLM latency / FPR numbers gap is the single biggest empirical hole (axis: 2 Coverage / 5 Counter-arguments)
+**Where**: `new_findings_log.md` line 368: "Latency for monitor-LLM trajectories (Petri, OpenAI monitor) still missing."
+**Problem**: §2.6 (overhead economics, Q5) cannot ship without numbers for the OpenAI ChatGPT Agent monitor and the Anthropic Petri auditor. The ChatGPT Agent system card gives an attack-success delta (47%→23%) but is silent on monitor latency / FPR; SHADE-Arena reports monitor AUC but not per-step throughput.
+**Why it matters**: If §2.6 silently omits monitor latency, the comparison table in §3 ("Overhead range" column for `llm-monitor`) is unfillable, and the rubric's "available eval budget" axis collapses.
+**Suggested fix**: Iter-2 research should specifically search for (a) Inspect-AI scheduler docs (UK AISI) for per-trace cost, (b) OpenAI monitor model token-cost disclosures (any post-launch retro post), (c) Anthropic Petri "cost per audit" mention in alignment blog or arXiv preprint, (d) third-party benchmarks (Patronus/Snowglobe/Robust Intelligence) reporting monitor latency. If still nothing public, mark the cell `Not publicly reported` and surface as an open question in §5 — but only after the explicit search.
+
+### [Medium] Out-of-scope leak risk vs `agent-guardian-red-teaming` (axis: 6 Novelty)
+**Where**: `research_status.md` line 28 says guardian construction is out of scope ("here the question is when to deploy them at all"); `new_findings_log.md` entries for Llama Guard, Prompt Guard, Constitutional Classifiers, Lakera describe guardian internals.
+**Problem**: The guardian topic's README already has detailed pattern-language for guardian evaluation, judges, multi-turn red-team, calibration. If iter-2 narrative-fill describes "how guardians work" rather than "when to deploy a guardian at all and against what," the doc duplicates the prior topic.
+**Why it matters**: Novelty/non-duplication is a workspace-level invariant — INDEX.md should list distinct contributions.
+**Suggested fix**: Every guardian reference in §1/§2 should be framed as a *deployment decision* (where in the stack to put it, what it does/doesn't cover, when to omit it), with internal-eval-of-the-guardian explicitly punted to the prior topic via a one-sentence cross-reference. Patterns 2-3 from the §1 skeleton above already do this.
+
+### [Medium] Industrial-fraction count is a per-source count, not per-citation count (axis: 3 Industrial emphasis)
+**Where**: `new_findings_log.md` line 354 claims 53% industrial.
+**Problem**: 16/30 entries = 53% by source-entry. But several "entries" are clusters (e.g., SecAlign/StruQ/Spotlighting/FATH/IPIGuard is one entry containing 5 papers; MCP Safety Audit cluster contains 5). When counted per-citation, the academic side has ~10 extra papers, dropping industrial fraction below 40%.
+**Why it matters**: The 40% gate is a workspace invariant. If `synthesize-readme` recomputes the fraction per-citation, the doc fails the gate.
+**Suggested fix**: Recompute as: (count of citations in §6 bibliography that are I1/I2 industrial) / (total citations). Target ≥ 40%. If short, add: AWS Bedrock AgentCore Runtime blog, Replit Agent (need real source), Manus tech write-up, Snowglobe/Patronus, NIST CAISI agent protocol, Cedar/OPA-for-agents blogs.
+
+### [Medium] Replit/Manus/Lindy/AgentCore gap not closed (axis: 2 Coverage)
+**Where**: `new_findings_log.md` lines 375-377 — Iter-1 explicitly flagged this gap; not closed in iter 2 (notes/new_findings_log not appended).
+**Problem**: §2.4 (composition patterns Q3) is supposed to reconstruct stacks for Replit Agent, Manus, Lindy, Bedrock AgentCore. With zero sources for these, §2.4 will be Anthropic+OpenAI+Cognition+Cursor only.
+**Why it matters**: A composition-patterns section that omits half its named exemplars looks selective.
+**Suggested fix**: Iter-2 research targets — Replit Agent docs/blog, Manus's published architecture notes, AWS Bedrock AgentCore Runtime + IAM docs, Lindy's security/permissions blog if any. If a target has no published material, explicitly say so in §2.4.
+
+### [Medium] Sandbox-escape incidents under-evidenced (axis: 4 Logic / 5 Counter-arguments)
+**Where**: Iter-1 gap list line 378.
+**Problem**: Static sandboxing's only counter-argument in the current evidence base is the abstract "Linux kernel surface is large." No concrete CVE write-up, no AWS Lambda extraction work, no Firecracker advisory referenced.
+**Why it matters**: Without real escape data, the doc cannot honestly assess static-sandbox guarantee strength (Q2) and will under-state the residual risk that motivates dynamic mechanisms.
+**Suggested fix**: Pull at least one Firecracker security advisory, one gVisor CVE postmortem (e.g., recent runsc issues), and the Wiz/Trail of Bits AWS Lambda research; integrate into §2.3 guarantee taxonomy.
+
+### [Medium] Multi-modal / vision-channel injection (WebInject) is in the log but not in the threat list (axis: 1 Evidence / 4 Logic)
+**Where**: `research_status.md` line 44 attack classes — text-based; `new_findings_log.md` line 318 (WebInject pixel-level).
+**Problem**: The Q1 attack-class list in research_status.md does not include vision-channel injection, but the evidence base does. Either expand the attack-class list to include screenshot/multimodal injection (Claude for Chrome's 35.7%→0% DOM-attack delta also fits), or drop WebInject from scope. The matrix will be inconsistent if Q1 cells are filled but the class is unlisted.
+**Why it matters**: A research scientist using the matrix for design decisions will assume the listed classes are exhaustive.
+**Suggested fix**: Add a "multimodal injection (screenshot, hidden DOM, base64 image text)" row to the Q1 matrix; cite WebInject + Claude-for-Chrome browser-attack numbers; note that Llama Guard 3 Vision exists as the guardian-side counterpart.
+
+### [Medium] Self-exfil / model-self-sabotage attack class is in Q1 but only SHADE-Arena addresses it (axis: 2 Coverage)
+**Where**: `research_status.md` line 44 lists "model self-exfil/sabotage"; only SHADE-Arena evidences it.
+**Problem**: One source per attack class is the floor for a defensible matrix. The Apollo/METR scheming evals would round this out.
+**Why it matters**: For a frontier-lab research scientist, this is the most distinctive threat — it's the reason dynamic mechanisms exist at all.
+**Suggested fix**: Add Apollo "Scheming reasoning evaluations" and METR / UK AISI scheming reports; OpenAI o1 / Claude 3.5 deceptive-behavior write-ups.
+
+### [Medium] No incident-response / detection-and-response axis (axis: 9 Applicability)
+**Where**: `research_status.md` priority dimensions 1-5; `draft.md` §4 rubric.
+**Problem**: The five priority dimensions cover *prevention* but not *detection/response* — yet `agent-sandboxing` should arguably consider what happens after a mechanism fails (audit logs, rollback, identity-chaining as Cognition discusses). The rubric will under-serve a designer if it stops at prevention.
+**Why it matters**: Applicability — designers want to ship, and shipping means a runbook for incidents, not just a guardrail list.
+**Suggested fix**: Either explicitly scope-out detection/response with one sentence in §0/§1.1, or add a 6th rubric step: "audit, rollback, and credential-rotation posture once a mechanism has been bypassed."
+
+### [Low] Llama Guard 3 Vision and Llama Guard 4 not separately treated (axis: 1 Evidence quality)
+**Where**: `new_findings_log.md` line 98.
+**Problem**: Three Llama Guard variants are bundled in one entry; the Vision variant is the only one that addresses screenshot-channel attacks.
+**Suggested fix**: When filling §1 Pattern 2 (channel separation), call out Llama Guard 3 Vision specifically as the vision-channel guardian.
+
+### [Low] Vendor-reported numbers not marked as such (axis: 1 Evidence quality)
+**Where**: `new_findings_log.md` lines 174 (Cursor "40% less stop"), 195 (NeMo "1.4x detection / 0.5 s"), 204 (Lakera "98% / 50 ms").
+**Problem**: Vendor self-reports should be inline-tagged `(vendor-reported)` so the narrative-fill doesn't elevate them to peer-reviewed.
+**Suggested fix**: When writing into draft.md, append `(vendor-reported)` parenthetical to each such number; consider a footnote convention.
+
+### [Low] No "how to read" preamble customization for sandboxing vs guardian (axis: 10 Readability)
+**Where**: `draft.md` line 12.
+**Problem**: The "How to read this doc" is generic and does not warn the reader off the overlapping `agent-guardian-red-teaming` topic. A research scientist landing here from INDEX.md will not know which doc to read first.
+**Suggested fix**: Add one sentence: "If you are designing the guardian itself rather than choosing where in the stack to deploy one, read agent-guardian-red-teaming first; that doc covers internal red-team and calibration, while this one covers the mechanism-selection layer above."
+
+### [Low] events.jsonl size & log discipline (axis: process, not numbered)
+**Where**: `notes/events.jsonl` ~1.2 KB after iter 1 + partial iter 2.
+**Problem**: Compared to other topics' iter-2 logs, this is light. Either the loop is logging less per round or events are dropped. Worth a sanity check before iter 3.
+**Suggested fix**: Verify `tools/log_event.py` is being invoked by the research-iterate sub-agents at the per-source level.
+
+## Top 3 priorities for iter 3
+
+1. **Lock in five publishable §1 patterns**, one per skeleton above, each with: prose-led one-screen body, an operational number in prose, ≥1 I1/I2 source, ≥1 explicit failure-mode/bypass citation. This is the single thing that gates `synthesize-readme`.
+2. **Produce the literal Q1 threat-coverage matrix and Q7 when-to-use rubric** as structured artifacts (7-class × 5-family Markdown table; 6-step gated checklist). Without these, §1 is decorative.
+3. **Close the three biggest evidence gaps simultaneously**: (a) OPA/Cedar/policy-engine applied case (Bedrock AgentCore IAM, MCP-Guardian, AI-gateway blogs), (b) monitor-LLM latency / FPR (Inspect docs, OpenAI/Anthropic retros, third-party benches), (c) sandbox-escape incident postmortems (Firecracker / gVisor / Lambda extraction CVEs). All three are blocking for §2.3 guarantee taxonomy, §2.6 overhead economics, and §3 comparison table respectively.
+
+## Convergence assessment
+- New gaps found this round: 4 (NVIDIA arXiv-ID verification; multimodal class missing from Q1 list; detection/response axis missing from rubric; per-citation vs per-entry industrial-fraction accounting).
+- Confirming prior fixes: no — iter 2 has not yet produced filled patterns, so there is nothing to confirm. The iter-1 gap list is still mostly open.
+- Recommendation: **continue**. We are at iteration 2 of an 8-cap high-effort run. With two Critical issues both tied to §1 still being fully stubbed, this is structurally pre-convergence. Earliest plausible STOP_LOOP is iter 4 if iter 3 closes the three priority gaps and §1 ships five publishable patterns.
+
+# Iter 4 Critique
+
+Reviewer note: read `draft.md` after the iter-4 narrative-fill agent updated §2.3 (filled), §2.5 (filled), §2.6 (still TODO at read time), §2.7 (still TODO at read time), §3 (skeleton table with placeholders, "TODO iter 3" line still present), §5 (still TODO), §6 (skeleton list, no annotations). §1 (6 patterns), §2.1, §2.2, §2.4 (mostly stable, one TODO line), §4 (6-step rubric) are stable.
+
+## Severity summary
+- Critical: 4
+- High: 3
+- Medium: 5
+- Low: 3
+
+## Iter-2 issue resolution walkthrough
+
+- **Iter-2 Critical #1 — §1 patterns missing**: **RESOLVED.** All 6 patterns (P1–P6) are now prose-led, one screen each, each with operational number(s) in prose, ≥1 I1/I2 source, and ≥1 explicit bypass citation. Exceeds the 5-pattern floor.
+- **Iter-2 Critical #2 — Q1 matrix and Q7 rubric unstructured**: **RESOLVED.** §2.2 is a literal 9-class × 5-family matrix with 20 footnote citations; §4 is a literal 6-step ordered checklist with cited evidence per step.
+- **Iter-2 High #3 — [Operational] vs [Deployed] tagging consistency**: **Partially resolved.** Per-pattern Tag annotations are present, but Petri is still listed under "Operational" in §6 while only an internal auditing tool with no production telemetry. Spotlighting paper is cited inside [Deployed] (Azure Prompt Shields cluster) which is fine, but the rubric from iter-2 was never explicitly written into the doc. Re-tag at synthesis time.
+- **Iter-2 High #4 — NVIDIA arXiv ID 2603.30016 verification**: **RESOLVED.** Confirmed cached in `papers/index.json` and `papers/2603.30016.pdf` (current date is May 2026, so a March-2026 arXiv ID is valid). Same for 2601.21112, 2602.05066.
+- **Iter-2 High #5 — Adaptive-attacks counter-argument under-amplified**: **RESOLVED.** §2.5 leads with Adaptive Attacks + Bypassing Control Protocols (arXiv 2602.05066) as the canonical correlated-failure evidence; every §1 pattern now explicitly names a bypass result.
+- **Iter-2 High #6 — OPA / Cedar / policy-engine evidence gap**: **RESOLVED.** Iter-3 added 7 sources (AWS Bedrock AgentCore Cedar, Microsoft AGT, InfoQ ref-impl with <100 ms / ≤2% denial-rate / <30 s teardown SLOs, Permit.io MCP Gateway, Sondera Cedar, Cedar formal-foundations paper, Intent-Aware ZT-CI/CD).
+- **Iter-2 High #7 — Monitor latency / FPR gap**: **Mostly resolved.** SHADE-Arena AUC 0.87 at FPR=1%, Weak-to-Strong +15 pp at FPR=0.01, EaE +16.8 pp, NeMo Guardrails 15–40 ms input-rail / 2.1% throughput, Lakera p99 <50 ms / FPR <0.5% are now in the findings log. Petri and OpenAI ChatGPT-Agent monitor unit cost still unreported — but flagged in matrix footnotes and the open-questions § (which is still TODO).
+
+## Issues
+
+### [Critical] §6 annotated bibliography is still a one-line skeleton with 11 broken citation keys (axis: 1 Evidence quality)
+**Where**: §6 has the literal "[TODO iter 3: Full annotations]" tag, and 11 citation keys used in body text — `[CVE-2025-2713]`, `[CVE-2026-1386]`, `[CVE-2026-26030]`, `[Cedar-formal]`, `[AgentCore-Policy]`, `[MS-AGT]`, `[Patronus-Lynx]`, `[Bypassing-Control]`, `[Permit-MCP]`, `[Sondera-Cedar]`, `[Replit-defense]` — have NO entry in the bibliography. Two existing entries (`[AgentDojo]`, `[MELON]`) are orphans never cited in body.
+**Why it matters**: synthesize-readme will fail validation. A bibliography that does not resolve every body citation is a hard publish blocker, and 11 unresolved references is well past the threshold a reader would tolerate.
+**Suggested fix**: For iter 5, expand §6 to full annotations for all 32 listed entries AND add 11 missing entries from `new_findings_log.md` iter-3 block (sources are already there — just need to be promoted into §6). Re-run the orphan check before STOP_LOOP.
+
+### [Critical] §2.6 (Overhead and FPR economics), §2.7 (Trust-domain reasoning), §5 (Open questions) still TODO (axis: 2 Coverage / 8 Synthesis)
+**Where**: §2.6, §2.7, §5 in `draft.md` are single `[TODO iter 3:…]` lines.
+**Why it matters**: §2.6 holds the Q5 answer; §2.7 holds the Q6 answer; §5 is one of the five mandatory README sections. Three narrative sections empty cannot ship through synthesize-readme. The evidence to fill them already exists in `new_findings_log.md` (Firecracker 125 ms, e2b 150 ms, gVisor low-double-digit %, NeMo 15–40 ms input rail / 2.1% throughput / 3× serial worst case, Lakera p99 <50 ms, Constitutional Classifiers 40× / 0.05% / 87%, SHADE-Arena AUC 0.87 @ FPR=1%, Claude Code 84%, Cursor 40%; CaMeL capability-tag formalization, Spotlighting transforms, MCP per-tool OAuth, ACE static IFC, WebInject vision-channel counterexample) — it just needs to be written into the narrative.
+**Suggested fix**: Iter 5 must fill all three. Each should follow the §2.5 pattern of 2–3 prose paragraphs (≤5 sentences each) anchored to specific numbers and concluding with the open-question handoff.
+
+### [Critical] §3 comparison table is still the skeleton labeled "TODO iter 3" and is missing the new policy-engine numbers (axis: 8 Synthesis)
+**Where**: §3 still has the "TODO iter 3: Side-by-side per mechanism family with concrete numbers in each cell. Skeleton with placeholders kept for now." line, and the table itself has placeholders like "Publicly absent" and stale numbers (no AgentCore Cedar latency, no AGT sub-ms claim, no SHADE-Arena AUC 0.87, no Bypassing Control Protocols entry in evasion column).
+**Why it matters**: §3 is the headline comparison artifact for a frontier-lab designer; shipping it as a skeleton would fail readability and applicability simultaneously.
+**Suggested fix**: Replace placeholders with the iter-3 numbers. Add a sixth row for "Trust-domain tagging / Spotlighting" so it does not have to live inside the capability/info-flow row. Add a "Public production telemetry?" column so monitor-LLM "Publicly absent" is visibly distinguished from "Measured but vendor-only."
+
+### [Critical] Eleven body citations resolve to nothing in §6 (axis: 1 Evidence quality)
+**Where**: see audit above — 11 distinct `[Foo]` keys appear in §2.3, §2.4, §2.5 prose but are absent from §6.
+**Why it matters**: Each one is a footnote-to-nowhere in the rendered README. This is a hard publish blocker even if §6 were otherwise complete.
+**Suggested fix**: Add 11 entries to §6, plus inline (the new §2.3/§2.5 prose was the source of all 11 — they were added together, but the corresponding bibliography lines were not). Cross-reference with `new_findings_log.md` iter-3 block.
+
+### [High] Patterns at-a-glance table cell concatenates 3 citations (P1, P5) and other prose has 5-citation runs (axis: 10 Readability)
+**Where**: §1 table P1 cell ends with `[Claude-Code-sandbox][Firecracker][Cursor-sandbox]`; P5 ends with `[Claude-Code-sandbox][NeMo-Guardrails][XTHP]`; §2.3 probabilistic-class paragraph has `[Llama-Guard][Constitutional-Classifiers][Spotlighting][Lakera-Guard][Patronus-Lynx]` (5 citations on a single clause).
+**Why it matters**: Iter-2 readability gate requires ≤2 inline citations per sentence. The table cells could be excused as "headline number in prose" attribution, but the §2.3 probabilistic-class sentence is a clear violation that synthesize-readme will catch.
+**Suggested fix**: Split the §2.3 sentence into two — e.g., "Llama Guard, Prompt Guard, and Anthropic's Constitutional Classifiers publish classifier-level metrics [Llama-Guard][Constitutional-Classifiers]. Microsoft's Spotlighting, Lakera Guard, and Patronus Lynx publish corresponding numbers on document, latency, and faithfulness axes [Spotlighting][Lakera-Guard]." Apply to the matrix footnotes paragraph too (footnote ¹ has 20+ inline citations in one paragraph — see next issue).
+
+### [High] §2.2 matrix footnotes paragraph is a 20-sentence run-on (axis: 10 Readability)
+**Where**: The matrix footnote block (footnotes 1–20) is rendered as a single paragraph because each footnote is delimited only by a number marker.
+**Why it matters**: Readability gate requires paragraphs ≤5 sentences. Synthesize-readme may not strictly count this since it is structured as footnotes, but a reader will experience it as a wall of text.
+**Suggested fix**: Render each footnote on its own line (Markdown-style `[¹] …` block) so the 5-sentence rule does not even apply, or split into 3–4 grouped paragraphs.
+
+### [High] Three "vendor-reported" numbers cited in §1/§4 prose are not consistently flagged (axis: 1 Evidence quality)
+**Where**: §1 P3 cites Constitutional Classifiers' "~1,700 hr red-team" and "production refusals at 0.05%" as if they were peer-reviewed; §1 P4 cites NeMo Guardrails "1.4× detection at +0.5 s" without the `(vendor-reported)` tag (only P1 and the comparison-table cell have it); §4 step 5 says "approximately 15 percentage points" without distinguishing the Scale paper context from vendor self-report.
+**Why it matters**: Iter-2 issue #14 (Low) flagged this; the fix was applied unevenly. Vendor-reported numbers should be tagged inline so the reader can tell paper claims from blog claims.
+**Suggested fix**: Sweep all §1 and §4 numbers, append `(vendor-reported)` to every NeMo, Lakera, Cursor, e2b, AgentCore-policy, AGT number, and `(lab-reported)` to every Anthropic/OpenAI in-house red-team number.
+
+### [Medium] §2.4 still contains a Computer Use TODO and a Replit/Manus/AgentCore TODO (axis: 2 Coverage)
+**Where**: lines 144 and 152 of `draft.md`.
+**Why it matters**: Iter-3 evidence already contains Replit (`https://blog.replit.com/defense-in-depth…`), Manus/E2B (`https://e2b.dev/blog/how-manus-uses-e2b-…`), and AWS Bedrock AgentCore (Cedar policy doc) — these gaps were closed in `new_findings_log.md` but the narrative-fill did not write them into §2.4. The Computer Use TODO is still open (Anthropic did not appear to publish a structural-defense write-up between iter-3 search and now).
+**Suggested fix**: Iter 5 should write Replit, Manus, and AgentCore subsections into §2.4 using the existing evidence; convert the Computer Use line to a one-sentence "as of May 2026 no published structural defense for the visual channel" note rather than a TODO.
+
+### [Medium] Petri tag still marked [Operational] in §6 despite iter-2 reclassification recommendation (axis: 1 Evidence quality)
+**Where**: §6 lists `[Petri]` under `### [Operational]`; iter-2 high-severity issue #3 explicitly recommended reclassifying to `[Deployed]` because Petri has no production telemetry beyond "111 seeds × 36 dimensions" — it is an open-source auditing tool, not a runtime guard.
+**Why it matters**: The whole `[Research]/[Deployed]/[Operational]` taxonomy is a readability gate; mistagging silently launders a research tool as production.
+**Suggested fix**: Move `[Petri]` to `### [Deployed]` in §6, update §4 step 5 and §1 P4 tag labels accordingly.
+
+### [Medium] §1 P3 ends with a sentence that cross-references agent-guardian-red-teaming, but the rest of §1 does not punt internal-construction questions cleanly (axis: 6 Novelty)
+**Where**: §1 P3 ends "the internal construction of guardians is covered separately in agent-guardian-red-teaming." This is exactly the desired framing — but the "How to read this doc" preamble does not warn the reader off the overlapping topic (iter-2 Low #16 was never resolved).
+**Suggested fix**: Add one sentence to "How to read this doc": "If you are designing the guardian itself rather than choosing where in the stack to deploy one, read agent-guardian-red-teaming first; that doc covers the internal evaluation and calibration of guardian models, while this doc covers the mechanism-selection layer above."
+
+### [Medium] §1 P5 conflates two patterns into one (sandbox + permission registry) and double-cites the 84% figure (axis: 8 Synthesis)
+**Where**: P1 already gives Claude Code's 84% number as the headline figure for OS-level isolation; P5 cites the same number for "sandbox-plus-permission-registry combination." The 84% is the same data point and should not anchor two patterns.
+**Why it matters**: Reusing the headline number on two different patterns weakens each. The synthesis reader will reasonably wonder which pattern the 84% actually evidences.
+**Suggested fix**: For P5, lead with the AWS Bedrock AgentCore Cedar "sub-millisecond policy evaluation" or InfoQ "<100 ms policy decision / ≤2% denial-rate / <30 s teardown" SLO numbers as the headline figure, and cite the 84% only as a secondary "tool registry contributes to approval-prompt reduction" comment.
+
+### [Medium] No "patterns at a glance" entry for the WebInject / vision-channel injection threat — P6 covers it but the threat-class row in §2.2 is now distinct from text IPI (axis: 2 Coverage)
+**Where**: §2.2 row 3 already separates "IPI via screenshots / web pages (Computer Use)" — good — but §1's at-a-glance table does not have a pattern dedicated to vision-channel quarantine. P6 mentions WebInject in the prose but the pattern is "structural-tagging" generally.
+**Suggested fix**: Either rename P6 to make vision-channel scope explicit ("Tag every untrusted span; treat the vision channel as currently unsolved") or add a single bullet at the end of the at-a-glance table noting "vision channel is partially-addressed and an open structural problem (see §2.7)."
+
+### [Low] §2.5 last sentence references §5 which is still TODO
+**Where**: §2.5 ends "Measuring layer decorrelation empirically is an open methodology question (see §5)."
+**Why it matters**: Trivial forward reference, but §5 is empty.
+**Suggested fix**: Fill §5 with at least the open-question stub mentioning "monitor-classifier decorrelation eval" as a research question.
+
+### [Low] TL;DR uses both percentage (23.6%) and absolute fraction (35.7% → 0% on four browser types) for the same source without explanation
+**Where**: TL;DR bullet 4.
+**Suggested fix**: Pick one anchor pair — leave 62%→23% (OpenAI) and 23.6%→11.2% (Anthropic) as the two headline numbers; drop "above 50%" from the second clause since it duplicates the same defeater point made in §2.5.
+
+### [Low] Glossary entry for "Spotlighting" missing
+**Where**: §2 Glossary.
+**Why it matters**: Spotlighting is used 4× in body and is a Microsoft-specific term; readers landing on §1 will want a one-line definition.
+**Suggested fix**: Add "**Spotlighting** — Microsoft's input-transform technique that marks untrusted document text (delimiters, base64, custom encoding) so the LLM can distinguish trusted instructions from quoted data."
+
+## Top 3 priorities for iter 5
+
+1. **Fill §6 annotated bibliography and resolve the 11 broken citation keys.** Without this, synthesize-readme cannot run. Add full annotations for all 32 existing entries (currently one-liners) plus 11 missing entries (CVE-2025-2713, CVE-2026-1386, CVE-2026-26030, Cedar-formal, AgentCore-Policy, MS-AGT, Patronus-Lynx, Bypassing-Control, Permit-MCP, Sondera-Cedar, Replit-defense). All source material is already in `new_findings_log.md` iter-3 block — this is mechanical promotion.
+2. **Fill §2.6, §2.7, and §5.** §2.6 has the full numbers list in iter-3 findings; §2.7 has CaMeL/Spotlighting/MCP-OAuth/ACE/WebInject ready to anchor the trust-boundary taxonomy; §5 needs 4–6 open questions split between research (capability-system policy authoring, vision-channel structural defense, monitor-classifier decorrelation methodology) and engineering (monitor unit-cost telemetry, sandbox-escape postmortems on Cognition/Cursor microVMs).
+3. **Replace §3 skeleton with the iter-3 numbers and split P5/P1 headline-citation overlap.** The comparison table should pick up AgentCore Cedar (sub-ms), AGT (sub-ms multi-language), InfoQ OPA gateway (<100 ms), NeMo (15–40 ms input rail + 2.1% throughput overhead + 3× worst case), SHADE-Arena AUC 0.87, EaE +16.8 pp.
+
+If iter 5 closes the four Critical issues *and* the three High issues, iter 6 can stop. With four Criticals open at iter 4, **STOP_LOOP is not yet justified**.
+
+## Convergence assessment
+
+- **Iter-2 status**: 2 Critical / 6 High at iter 2 → iter 3 closed all 2 Critical and 4 of 6 High; iter 4 inherits 2 High (tag rubric inconsistency partial; monitor latency mostly closed) but adds 4 new Criticals from §2.6/§2.7/§3/§5 being still-empty TODO.
+- **New gaps found this iter**: 11 unresolved body citations; §2.3 probabilistic-class sentence has 5-citation cluster; §2.5 forward-references an empty §5; §1 P1/P5 double-anchor the same 84% figure; Petri tag-rubric mismatch persists in §6.
+- **Recommendation**: **continue.** We have 4 Criticals and 3 Highs open against the synthesize-readme gates. Earliest plausible STOP_LOOP is end of iter 5 if the three priorities above are executed; otherwise iter 6 with the 8-cap remaining. Iteration cap is 8 (high effort), currently at 4 — three iterations remain.
+
+# Iter 5 Critique
+
+Reviewer note: read `draft.md` fresh after sibling readability pass. §6 bibliography now fully populated (57 entries grouped Research/Deployed/Operational), §2.6/§2.7/§5 are filled prose, §3 comparison table is filled with iter-3 numbers and a 5th row for trust-domain tagging is still missing (but P6 covers it). The remaining open items are tactical (citation density, paragraph length, one orphaned key, the 84% double-anchor) rather than structural.
+
+## Synthesis-skill gate audit
+
+| # | Gate | Pass / Fail | Evidence |
+|---|---|---|---|
+| 1 | TL;DR is 3-5 plain bullets, NO citations | PASS | Lines 3-9: 5 bullets, zero `[Key]` citation tokens |
+| 2 | "How to read this doc" preamble present | PASS | Line 11 header + paragraph; still no agent-guardian-red-teaming cross-reference but the framing is clear |
+| 3 | "Patterns at a glance" table opens §1 | PASS | Line 17 header + 6-row table |
+| 4 | ≥5 patterns in §1, each prose-led, ≥1 industrial source | PASS | 6 patterns (P1–P6), each with Anthropic/OpenAI/Microsoft/AWS/Cognition/Cursor sources |
+| 5 | Glossary opens §2 | PASS | Line 66, ~24 entries — but no "Spotlighting" entry (iter-4 Low #18 unresolved) |
+| 6 | Q1 threat matrix in §2.2 | PASS | Line 105: 9-row × 5-column matrix with 20 footnotes |
+| 7 | Q7 when-to-use rubric in §4 | PASS | Lines 195-213: 6-step ordered checklist + composition heuristic |
+| 8 | §3 comparison table present | PASS | Line 181: 5-row table with latency, FPR, ops complexity, headline bypass |
+| 9 | §5 open questions present | PASS | Lines 217-231: 8 numbered questions |
+| 10 | §6 annotated bibliography grouped [Research]/[Deployed]/[Operational] | PASS | Lines 235/260/289 |
+| 11 | All 7 specific questions from research_status.md addressed | PASS | Q1 §2.2 / Q2 §2.3 / Q3 §2.4 / Q4 §2.5 / Q5 §2.6 / Q6 §2.7 / Q7 §4 |
+| 12 | Industrial-citation ratio ≥30% | PASS | 35/57 = 61.4% (Deployed 26 + Operational 9 / 57) |
+| 13 | ≤2 inline citations per sentence | **FAIL** | 8 sentences violate: lines 42, 56, 60, 119, 133, 205, 213, 227 (worst: line 42 has 6, line 133 has 5) |
+| 14 | No level-3+ bullet nesting | PASS | Zero `^    -` or `^  -` lines |
+| 15 | Paragraphs ≤5 sentences | **FAIL** | 8 prose paragraphs exceed: lines 44 (6), 56 (6), 62 (6), 157 (6), 159 (6), 167 (7); glossary (line 68, 24 sents) is structurally a definition list, excusable |
+| 16 | Acronyms defined on first use | PASS | IPI, ASR, FPR, MCP, OPA, Cedar, gVisor, Firecracker, microVM, CaMeL, taint, capability all in glossary; defined inline where first used in body |
+| 17 | Petri tag consistent | PASS | §6 line 264 places Petri under `### [Deployed]`; §1 P4 still tagged `[Tag: Operational]` — INCONSISTENCY (see Issue M3) |
+| 18 | All body citation keys resolve to §6 | **FAIL** | `[Spotlighting]` (10 uses) has no §6 entry — only `[MS-Spotlighting]` (2 uses) exists. Other orphans in bib (10 entries never cited in body: AgentDojo, AgentSpec-applied, Extract-and-Evaluate, HiddenLayer-PolicyPuppetry, Intent-Aware-ZT, Llama-Guard-deploy, MCP-Universe, MCPGuard, Manus-E2B, OpenAI-Atlas) are *bibliography-only* — synthesize-readme may or may not flag |
+| 19 | Every applied-practice claim tagged [Research]/[Deployed]/[Operational] | PASS | Each P1–P6 ends with `[Tag: …]` and rubric steps end with `[Operational]`/`[Deployed]`/`[Research]` |
+
+**Result: 16 of 19 gates PASS, 3 FAIL.**
+
+## Issues
+
+### [High] `[Spotlighting]` is an unresolved citation key — 10 body uses, no §6 entry (axis: 1 Evidence quality)
+**Where**: Lines 23, 26, 42, 44, 60, 62, 117 (footnote ³), 165 (no wait — line 165 uses `[Spotlighting]` indirectly via §2.6), and the §2.7 first paragraph references `[MS-Spotlighting]`. Body uses `[Spotlighting]`; §6 has `[MS-Spotlighting]` at line 268.
+**Why it matters**: This is the single hard publish blocker remaining. synthesize-readme treats unresolved citations as fatal. Iter-4's "11 broken keys" was reduced to 1, but this 1 is the most-cited unresolved key in the whole doc.
+**Suggested fix**: Either rename §6 entry `[MS-Spotlighting]` → `[Spotlighting]` and update the 2 uses of `[MS-Spotlighting]` to `[Spotlighting]`, OR replace all 10 `[Spotlighting]` uses in body with `[MS-Spotlighting]`. The former is one line of bib edit + 2 sed substitutions; the latter is 10 sed substitutions. Prefer renaming the bib key.
+
+### [High] Citation-density rule violated in 8 sentences, worst at line 42 (6 inline cites) and line 133 (5 inline cites) (axis: 10 Readability)
+**Where**: Lines 42 (P3 deployed-instances sentence with 6 citation keys in one clause), 56 (3), 60 (3), 119 (4), 133 (5 — same probabilistic-class sentence iter-4 flagged), 205 (3), 213 (3), 227 (3).
+**Why it matters**: The ≤2 inline citations per sentence rule is a workspace-wide readability invariant; synthesize-readme is documented as enforcing it. Iter-4 flagged this and proposed an exact split for line 133 — the fix was not applied.
+**Suggested fix**: Split each violating sentence as iter-4 proposed. Quickest patch is line 42 and line 133, which together account for 11 of the excess citations. Table cells are excluded from the rule, so the 3-citation table-cell concatenations in §1 are fine.
+
+### [Medium] 8 prose paragraphs exceed the 5-sentence cap (axis: 10 Readability)
+**Where**: Lines 44, 56, 62 (§1 patterns P3, P5, P6); 157, 159 (§2.5); 167 (§2.6).
+**Why it matters**: Soft readability gate; each is one sentence over (6) except line 167 (7). The glossary (line 68) is technically 24 "sentences" but structurally a definition list, so excusable.
+**Suggested fix**: Split each into two paragraphs at a natural pivot. The 6-sentence paragraphs only need one paragraph break; estimated ≤15 minutes total work. None are blocking.
+
+### [Medium] §1 P4 tag mismatch with §6 Petri reclassification (axis: 1 Evidence quality)
+**Where**: §1 P4 (line 50) ends ``[Tag: Operational]``; §6 line 264 places Petri under `### [Deployed]`. P4's tag derives from Operator-card (Operational) plus Petri (now Deployed), so labeling the *pattern* `[Tag: Operational]` is defensible because the dominant production exemplar is ChatGPT Agent's monitor. But the tag rubric used elsewhere is per-pattern-dominant-source; reader may infer Petri is Operational from this tag.
+**Why it matters**: Trivial reader-confusion; not a publish blocker.
+**Suggested fix**: Either leave as-is (the pattern is Operational because OpenAI's monitor is shipped) and add one sentence noting "Petri itself is `[Deployed]` not `[Operational]` — no production telemetry," or change P4 tag to `[Operational][Deployed]`.
+
+### [Medium] 84% Claude-Code prompt-reduction figure is anchor in three places (P1, P5, §2.4 Claude Code, §2.6, §4 step 1) (axis: 8 Synthesis)
+**Where**: Lines 21 (P1 table), 25 (P5 table), 32 (P1 body), 56 (P5 body, calls it "the most-cited operational figure"), 143 (§2.4), 165 (§2.6), 196 (§4 step 1).
+**Why it matters**: Iter-4 Medium #M5 flagged P1/P5 double-anchor; suggested giving P5 a different headline (AgentCore Cedar sub-ms or InfoQ <100 ms). Iter-5 readability pass did NOT split — P5 still uses 84% as the lead number in both table and body. The figure is sound but reusing the same data point as the lead for two distinct patterns weakens each.
+**Suggested fix**: For P5, lead with InfoQ OPA gateway `<100 ms decision / ≤2% denial budget` or AGT `sub-ms per call` as the headline; demote 84% to a secondary "tool registry contributes to approval-prompt reduction" mention.
+
+### [Medium] Glossary missing "Spotlighting" entry (axis: 10 Readability)
+**Where**: §2 glossary lines 68-91; "Spotlighting" is used 10× in body and not defined.
+**Why it matters**: Iter-4 Low #18 flagged this; not addressed. Spotlighting is a Microsoft-specific technique a reader will not know without context.
+**Suggested fix**: Add one entry: **Spotlighting** — Microsoft's input-transform technique that marks untrusted document text (delimiter, base64, custom encoding) so the LLM can distinguish trusted instructions from quoted data.
+
+### [Low] "How to read this doc" still lacks cross-reference to agent-guardian-red-teaming (axis: 6 Novelty)
+**Where**: Line 13. Iter-2 Low #15 and iter-4 Medium #M4 both flagged this; still unresolved.
+**Suggested fix**: Append one sentence to the "How to read this doc" preamble: "If you are designing the guardian itself rather than choosing where in the stack to deploy one, read agent-guardian-red-teaming first."
+
+### [Low] 10 bibliography entries are orphan (never cited in body) (axis: 1 Evidence quality)
+**Where**: `[AgentDojo]`, `[AgentSpec-applied]`, `[Extract-and-Evaluate]`, `[HiddenLayer-PolicyPuppetry]`, `[Intent-Aware-ZT]`, `[Llama-Guard-deploy]`, `[MCP-Universe]`, `[MCPGuard]`, `[Manus-E2B]`, `[OpenAI-Atlas]`.
+**Why it matters**: These are "extra reading" rather than broken refs; some (Extract-and-Evaluate, HiddenLayer) are even referenced in §2.5 / §6 text but only as prose mentions, not as `[Key]` citations. synthesize-readme is unlikely to reject for this; the bibliography reads as deliberately curated rather than orphaned.
+**Suggested fix**: Either add inline body cites (`[OpenAI-Atlas]` belongs in §2.4 ChatGPT Agent paragraph; `[Extract-and-Evaluate]` belongs in §2.5; `[HiddenLayer-PolicyPuppetry]` belongs in §2.7 incident timeline) or remove from bib. The first option is preferable — these are good citations being underused.
+
+## Severity summary
+- Critical: 0
+- High: 2 (broken `[Spotlighting]` key + citation-density rule violated 8×)
+- Medium: 4
+- Low: 2
+
+## Convergence assessment
+
+Iter-4 status: 4 Critical / 3 High → iter 5 closed all 4 Critical and 2 of 3 High; the remaining issues are 0 Critical and 2 High. Per the critique-loop diminishing-returns rule (2+ rounds without Critical/High issues triggers STOP_LOOP), we are at 1 round of Critical-zero (this iter) but 2 Highs remain. Both Highs are tactical and *mechanical to fix* — a single sed-style edit closes the `[Spotlighting]` key, and the citation-density split is the exact fix iter-4 already specified for line 133. The 4 Mediums are similarly tactical.
+
+The substantive research and synthesis is converged: all 7 specific questions are addressed, all 5 mandatory README sections are filled, industrial-citation ratio is 61.4% (more than 2× the floor), and the §1 patterns + §2.2 matrix + §4 rubric are publishable artifacts. The remaining defects are *not* evidence gaps or coverage gaps; they are residual readability cleanup that synthesize-readme should handle, or that one short iter-6 cleanup pass would close in <30 minutes.
+
+## Recommendation
+
+**Continue with iter 6 (one cleanup pass)**. Rationale: two High issues remain, one of which (`[Spotlighting]` unresolved key) is a hard publish blocker for synthesize-readme even though it is a one-line fix. The diminishing-returns rule requires 2+ rounds with no Critical/High before STOP_LOOP; this is round 1 of that streak. Iter 6 should be a focused 30-minute cleanup — rename `[MS-Spotlighting]`→`[Spotlighting]` in §6, split lines 42 and 133, add the Spotlighting glossary entry, add one cross-reference to agent-guardian-red-teaming, fix the 84% P5 anchor. If iter-6 closes those, **STOP_LOOP at end of iter 6** is justified and synthesize-readme can run. We are at iteration 5 of an 8-cap high-effort run; ample budget remains.

@@ -1,7 +1,77 @@
 {
-  "2505.23643": {
+  "2312.06674": {
     "kind": "arxiv",
-    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2505.23643.pdf",
-    "source_url": "https://arxiv.org/pdf/2505.23643.pdf"
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2312.06674.pdf",
+    "source_url": "https://arxiv.org/pdf/2312.06674.pdf"
+  },
+  "2403.04651": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2403.04651.pdf",
+    "source_url": "https://arxiv.org/pdf/2403.04651.pdf"
+  },
+  "2403.04960": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2403.04960.pdf",
+    "source_url": "https://arxiv.org/pdf/2403.04960.pdf"
+  },
+  "2406.13352": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2406.13352.pdf",
+    "source_url": "https://arxiv.org/pdf/2406.13352.pdf"
+  },
+  "2501.18837": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2501.18837.pdf",
+    "source_url": "https://arxiv.org/pdf/2501.18837.pdf"
+  },
+  "2503.00061": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2503.00061.pdf",
+    "source_url": "https://arxiv.org/pdf/2503.00061.pdf"
+  },
+  "2503.18666": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2503.18666.pdf",
+    "source_url": "https://arxiv.org/pdf/2503.18666.pdf"
+  },
+  "2503.18813": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2503.18813.pdf",
+    "source_url": "https://arxiv.org/pdf/2503.18813.pdf"
+  },
+  "2504.20984": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2504.20984.pdf",
+    "source_url": "https://arxiv.org/pdf/2504.20984.pdf"
+  },
+  "2506.15740": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2506.15740.pdf",
+    "source_url": "https://arxiv.org/pdf/2506.15740.pdf"
+  },
+  "2508.19461": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2508.19461.pdf",
+    "source_url": "https://arxiv.org/pdf/2508.19461.pdf"
+  },
+  "2510.23673": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2510.23673.pdf",
+    "source_url": "https://arxiv.org/pdf/2510.23673.pdf"
+  },
+  "2601.21112": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2601.21112.pdf",
+    "source_url": "https://arxiv.org/pdf/2601.21112.pdf"
+  },
+  "2602.05066": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2602.05066.pdf",
+    "source_url": "https://arxiv.org/pdf/2602.05066.pdf"
+  },
+  "2603.30016": {
+    "kind": "arxiv",
+    "path": "/Users/lishuo/Documents/deepresearch/topics/agent-sandboxing/papers/2603.30016.pdf",
+    "source_url": "https://arxiv.org/pdf/2603.30016.pdf"
   }
 }
