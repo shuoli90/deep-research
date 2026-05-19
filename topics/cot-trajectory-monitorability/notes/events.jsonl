@@ -1,0 +1,11 @@
+{"ts": "2026-05-19T05:31:06.707772+00:00", "type": "session_start", "data": {"effort": "high", "mode": "survey", "max_iterations": 8}}
+{"ts": "2026-05-19T05:36:07.213585+00:00", "type": "research", "data": {"strand": "trajectory", "findings": 27}}
+{"ts": "2026-05-19T05:36:09.213820+00:00", "type": "research", "data": {"strand": "robustness_tooling", "findings": 23}}
+{"ts": "2026-05-19T05:37:56.421062+00:00", "type": "research", "data": {"strand": "cot", "findings": 31}}
+{"ts": "2026-05-19T05:46:06.123704+00:00", "type": "iteration_done", "data": {"iteration": 1, "draft_lines": "~250", "total_findings": "~70"}}
+{"ts": "2026-05-19T05:51:35.826802+00:00", "type": "research", "data": {"iteration": 2, "focus": "deepmind+fp+arxiv_verify"}}
+{"ts": "2026-05-19T05:52:59.931060+00:00", "type": "iteration_done", "data": {"iteration": 2, "critique_severity": "0C/3H/5M/4L", "top_fix": "attribution_arxiv_dm_fp"}}
+{"ts": "2026-05-19T05:55:06.638719+00:00", "type": "research", "data": {"iteration": 3, "focus": "scalable_oversight+judges+quote_verify"}}
+{"ts": "2026-05-19T05:59:32.430110+00:00", "type": "iteration_done", "data": {"iteration": 4, "fixes_applied": 16}}
+{"ts": "2026-05-19T06:01:05.852342+00:00", "type": "stop_loop", "data": {"iteration": 4, "R4_severity": "0C/0H/1M/2L", "convergence_checks": "13/13"}}
+{"ts": "2026-05-19T06:06:07.084385+00:00", "type": "readme_synthesized", "data": {"index_updated": true, "sources": 60, "academic": 17, "industrial": 43}}
