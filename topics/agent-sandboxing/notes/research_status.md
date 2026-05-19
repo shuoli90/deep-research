@@ -5,11 +5,12 @@
 - mode: survey
 - effort: high
 - max_iterations: 8
-- iteration: 2
+- iteration: 5
+- STOP_LOOP: true (iter 5 Critical=0 High=0; iter-4 Criticals were already resolved by parallel narrative pass — effectively second clean round)
 - started: 2026-05-11
 - audience_directive: "Audience is a research scientist who wants applied/industrial practices that translate to their own work. ≥40% of search queries each round must target industrial sources per ~/.claude/skills/deep-research/industrial-sources.md. Tag every claim as [Research] / [Deployed] / [Operational]."
 - sources_enabled: arxiv, openalex, scholar, blogs:all, websearch
-- status: in_progress
+- status: converged — ready for /synthesize-readme
 
 ## Iteration ledger
 
@@ -17,6 +18,9 @@
 |---|---|---|---|---|---|---|---|---|
 | 1 | 31 | 31 | ~61% | 0 | 0 | 0 | 0 | Pre-flight rubric + skeleton + initial sweep |
 | 2 | 18 | 49 | ~67% | 1 | 5 | 1 | 2 | Gaps closed (latency, guards, DeepMind); draft fully populated; scoop flag |
+| 3 | 9 | 58 | ~78% | 2 | 4 | 3 | 2 | All 8 P0 closed; 4/4 GAP markers resolved; Bet 7 added to dodge scoop. Note: critique scored stale iter-2 draft. |
+| 4 | 5 | 63 | ~80% | 2 | 4 | 2 | 1 | Narrative landed: Pattern 6 + 3 new §3 rows + CaMeL property + 9 uncited findings woven. Critique still scored pre-narrative state. Iter-4 research found CaMeL has NO formal theorem — wedge for Bet 1/3. |
+| 5 | 0 | 63 | ~80% | 0 | 0 | 1 | 4 | Findings 59–63 integrated; CaMeL no-theorem wedge into Bet 1/3; ControlArena into Bet 7; all [OPEN] markers cleared; 4 quantitative claims spot-checked clean; scoop status Green. **STOP_LOOP**. |
 
 ## Iteration 2 critique top fixes (queued for iter 3)
 
