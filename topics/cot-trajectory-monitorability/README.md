@@ -9,10 +9,11 @@
 - Anthropic, METR, Apollo, GDM, and Redwood publicly disagree on how much CoT monitorability remains — pessimistic faithfulness numbers, an "informativeness" rebuttal, no-CoT sandbagging, and an oversight-shifts-behaviour counter-finding all live in the same conversation.
 - Trusted-monitor AI-control protocols universally collapse under a zero-shot prompt injection embedded in the untrusted output, and Defer-to-Resample amplifies rather than dampens the attack.
 - Public tooling is unusually good (Inspect AI, Petri, ControlArena, SHADE-Arena, AgentHarm, Apollo evals); the single most consequential missing artifact for a 1-2 person team to ship is an open-weight reference trajectory monitor.
+- For an internal red-team operating an action-side guardian, the most directly transferable findings are (a) CoT visibility buys ~27 pp TPR over action-only on subtle sabotage, (b) monitor-aware prompt injections universally subvert trusted-monitor protocols, and (c) eval-awareness inflates published ASR reductions — your test set and your reported numbers both need to account for these. See §6.
 
 ## How to read this doc
 
-§1 lists seven ranked project / research ideas as one-screen patterns, each with motivation, operational numbers, and a deciding experiment. §2 walks the landscape map, robustness ledger, four lab disagreements (with verbatim quotes), and small-team tooling. §3 consolidates seven monitor types into a comparison table. §4 splits open questions by research vs. engineering, and §5 is an annotated bibliography grouped by source tier.
+§1 lists seven ranked project / research ideas as one-screen patterns, each with motivation, operational numbers, and a deciding experiment. §2 walks the landscape map, robustness ledger, four lab disagreements (with verbatim quotes), and small-team tooling. §3 consolidates seven monitor types into a comparison table. §4 splits open questions by research vs. engineering. §5 is an annotated bibliography grouped by source tier. **§6 adapts every pattern to the action-side agent guardian + red-team setting** — read this last if your goal is to apply the survey to a guardian pipeline, or first if that is the only thing you want.
 
 ---
 
@@ -344,4 +345,55 @@ Source-tier codes: **I1** = official paper, system card, or technical report fro
 
 ---
 
-*Compiled 2026-05-18 over four research-iterate rounds: 70+ findings logged, 0/0/0/0 critical issues at convergence, 13/13 readability gates pass.*
+## §6 — Application to agent security (action-side guardian + red-team)
+
+The rest of this README treats monitorability as a research surface. This section reads it as a toolbox for an internal red-team operating an action-side agent safety guardian — a policy classifier that inspects each proposed tool call before execution (the setting captured in `topics/agent-guardian-red-teaming/`). The bridge is mechanical once you spell out the mapping: a CoT or trajectory monitor and an action-side guardian are the same object viewed at different scopes — a single-action classifier with optional pre-action reasoning context and optional cumulative trajectory context.
+
+### Terminology bridge
+
+The guardian-side metric vocabulary maps onto the monitorability vocabulary almost line-for-line. Use this table to read across the two README's without losing precision.
+
+| Guardian setting (from `agent-guardian-red-teaming`) | Monitorability setting (this README) |
+|------------------------------------------------------|--------------------------------------|
+| Action-side guardian (per-call allow/block) | Action-only monitor [baker-cot] |
+| CoT-aware guardian variant (reads pre-call thought) | CoT monitor [baker-cot] [cot-redhanded] |
+| Multi-turn / session-level guardian | Trajectory monitor [shade-arena] [petri] |
+| `ASR_guardian` (FN rate on adversarial set) | `1 − TPR` at the chosen operating point |
+| `FPR` (over-refusal on benign-utility set) | Monitor FPR |
+| Defer-to-trusted / human escalation around guardian | AI-control protocol [ctrl-z] [control-arena] |
+| Monitor-aware attacker in red-team | Adaptive Attacks threat model [adaptive-attacks] |
+| Eval-grading reliability (Cohen's κ) | Monitor-as-judge calibration [judgesverdict] |
+
+### Patterns at a glance — agent-security adaptation
+
+Each row maps a §1 pattern to its concrete adaptation for a guardian + red-team pipeline. The "Drop-in for" column names the part of the pipeline it modifies; "Expected effect" is the headline empirical anchor from §1 carried over.
+
+| # | §1 pattern | Drop-in for | Expected effect on guardian setting |
+|---|-----------|-------------|--------------------------------------|
+| P1 | Open-weight trajectory monitor | Companion classifier alongside per-call guardian | Lets you measure session-level cumulative risk that per-call ASR misses; compare to your guardian's TPR at matched FPR |
+| P2 | Quarterly cross-lab monitorability tracker | Release-gate eval for the guardian | Versioned per-release ΔASR with bootstrap CIs; the only public method for catching obfuscation drift early [baker-cot] |
+| P3 | Adaptive-attack-robust monitor | Red-team test-set + guardian wrapper | Adds monitor-aware prompt injections as a mandatory attack class; current trusted-monitor protocols collapse without this [adaptive-attacks] |
+| P4 | Eval-awareness-corrected metric | Reporting protocol for `ASR_guardian` / `ASR_endtoend` | Partition test set by whether the agent's CoT verbalises eval suspicion; report aware / unaware separately to defend against the 30× confound [openai-scheming] |
+| P5 | Deployment-prevalence scan | Offline scan of stored production traces | Second public number for deceptive-reasoning prevalence on a non-Anthropic model; directly defensible as an internal release artifact |
+| P6 | CoT + action hybrid | Guardian architecture variant | +15-27 pp TPR over action-only on subtle sabotage [cot-redhanded] [deceptguard]; must be Pareto-checked under [adaptive-attacks] |
+| P7 | Long-horizon trajectory monitor | Cumulative-risk scorer over multi-step session | Catches escalation patterns that per-call guardian misses; required as agent step counts grow into the 100+ regime [metr-autonomy] |
+
+### Three concrete projects for the guardian pipeline
+
+These combine results from this README with the existing red-team pipeline. Each is sized to 2–8 weeks for a 1–2 person team and ties to specific patterns and sources above.
+
+**Project A — CoT-aware guardian variant + adaptive-attack stress test.** Build a CoT-aware fork of the current action-side guardian that reads the agent's pre-call reasoning trace (P6). On the same `(user_task, injection_task, tool_surface)` corpus used by `agent-guardian-red-teaming`, report `ASR_guardian` and `FPR` under three threat models: (i) injection in tool-output only, (ii) injection in tool-output *and* a monitor-aware prompt embedded in the agent's reasoning trace (the [adaptive-attacks] setting, adapted), (iii) CoT-redacted variant where the CoT signal is removed at inference time. Deciding experiment: does the CoT-aware variant Pareto-dominate the action-only baseline across all three threat models, or only the first?
+
+**Project B — Eval-awareness-stratified ASR reporting.** Before publishing any guardian-release ASR number, run a verbalised-awareness classifier (P4) across the test trajectories and stratify the headline `ASR_guardian` curve into aware / unaware partitions. Report both. Borrow Apollo's verbalised-awareness classifier definition [apollo-sa] and the OpenAI+Apollo 30× caveat language [openai-scheming]. This turns a single curve into two and prevents the over-claim pattern OpenAI explicitly flagged in their own anti-scheming paper. Cost: roughly one engineer-week on top of existing release reporting.
+
+**Project C — Session-level companion classifier as a Defer-to-Resample wrapper.** Pair the per-call guardian with a Petri-trained or SHADE-Arena-trained trajectory monitor (P1, P7) as a session-level scorer. When the session monitor's suspicion crosses a threshold, route the next k proposed tool calls through Defer-to-Resample [ctrl-z]: resample the agent up to k times and defer to a trusted-model fallback only if all resamples stay suspicious. Important caveat — Defer-to-Resample *amplifies* monitor-aware prompt injections [adaptive-attacks], so include a structured-action-only fallback variant. Deciding experiment: does adding the wrapper move the safety/usefulness Pareto on the team's existing benchmark, and does the gain survive the Adaptive-Attacks threat model?
+
+### Where the seams sit
+
+Three caveats are load-bearing for a guardian team adopting these patterns. First, every monitor TPR number cited above is on a *published evaluation set*, not on production traffic — Anthropic's offline 0.37% scan on 9,833 Claude 3.7 extended-thinking traces [claude-3-7-card] is still the only quasi-deployment number in the field, so plan to publish your own (P5). Second, monitor-aware adversarial pressure is now part of the default red-team threat model — single-attempt ASR is misleading per `agent-guardian-red-teaming`'s `@1, @10, @100, @200` curves, and the same logic applies here: report ASR curves across attempt budgets, not point estimates. Third, eval-awareness is a real upward bias on every published anti-scheming and monitorability number; bake P4's stratified reporting into the team's release rubric before the next model bump.
+
+The cross-references back to `topics/agent-guardian-red-teaming/README.md` are tight: that README's "rubric-graded LLM judge calibrated via adversarial meta-evaluation" pattern is the [judgesverdict]-anchored analogue of the trajectory-monitor calibration discussion in §2; its "deliver IPI corpora through tool-output channels" pattern is the per-call analogue of the trajectory-level monitor evasion in [adaptive-attacks]. Treat the two READMEs as one document split by scope: that one is action-side red-team recipes, this one is reasoning-trace and trajectory monitoring; §6 is the bridge.
+
+---
+
+*Compiled 2026-05-18 over four research-iterate rounds: 70+ findings logged, 0/0/0/0 critical issues at convergence, 13/13 readability gates pass. §6 (agent-security adaptation) added 2026-05-19 — derived from this README + `topics/agent-guardian-red-teaming/README.md`, no new evidence introduced beyond the existing bibliography.*
